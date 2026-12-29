@@ -8,7 +8,7 @@ This is a record-keeping tool. It does not offer, broker or arrange loans.
 
 ## Status
 
-Built: the interest engine, the database schema and a placeholder page that runs on the local AWS Amplify stack. The app screens, alerts, Android app and agents are planned in [docs/plan.md](docs/plan.md).
+Built: the interest engine, the database, and a web app where you sign in, add loans, record payments and reverse mistakes. It runs on the local AWS Amplify stack. Bank loans, alerts, the Android app and agents are planned in [docs/plan.md](docs/plan.md).
 
 ## Run the tests
 
@@ -28,6 +28,8 @@ Needs Docker and the latest AWS CLI v2, but no AWS account.
 cd apps/web
 aws amplifygen3 local run
 ```
+
+With that running, `npm run e2e` in `apps/web` tests the whole journey in a browser. It creates test users on the local stack and deletes them afterwards.
 
 ## How interest is counted
 

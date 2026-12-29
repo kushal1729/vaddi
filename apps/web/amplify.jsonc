@@ -13,7 +13,8 @@
     "auth": {
       "appName": "Vaddi",
       "emailAndPassword": {
-        "enabled": true
+        "enabled": true,
+        "requireEmailVerification": true
       }
     }
   }

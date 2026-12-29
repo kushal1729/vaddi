@@ -24,10 +24,10 @@ Each phase ends with something that works and is tested.
 - Simple and yearly-compounding interest, part-payments, broken months, EMIs
 - Tables, access rules, funding limits, and tests for tenant isolation
 
-### 2. Web app: borrowers and loans
+### 2. Web app: borrowers and loans (works locally; not deployed yet)
 
 - Create the Amplify app in Mumbai with `aws amplifygen3`, and run the migration on the local stack and then on preview
-- Next.js, Tailwind and shadcn/ui; email sign-in with verification
+- Next.js and Tailwind; email sign-in with verification
 - Screens: borrowers, loans, one loan's ledger, add payment, reverse payment
 - Playwright test: sign up, add a borrower, lend, record a payment, see the right balance
 

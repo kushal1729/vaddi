@@ -1,26 +1,53 @@
 @import "tailwindcss";
 
+/* A khata: red cloth cover, turmeric thread, blue ink on a ruled page with a red margin. */
+@theme {
+  --color-cover: #9c1230;
+  --color-cover-deep: #760b23;
+  --color-thread: #f5c33b;
+  --color-ink: #1c2a63;
+  --color-ink-soft: #55618f;
+  --color-rule: #c9d6ea;
+  --color-page: #ffffff;
+  --color-desk: #e9eef7;
+  --font-sans: var(--font-anek), system-ui, sans-serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    @apply bg-desk font-sans text-ink;
+    font-size: 1.0625rem;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  header :focus-visible {
+    outline-color: var(--color-thread);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .field {
+    @apply grid gap-1 text-base font-medium;
+  }
+  .field :is(input, select) {
+    @apply h-11 w-full rounded-sm border border-ink-soft bg-page px-3 pt-1 text-lg font-normal;
+  }
+  .button {
+    @apply inline-flex h-11 cursor-pointer items-center justify-center rounded-sm bg-ink px-5 pt-1 font-semibold text-white disabled:cursor-wait disabled:opacity-60;
+  }
+  .link {
+    @apply cursor-pointer font-medium underline underline-offset-4;
+  }
+  .error {
+    @apply font-medium text-cover;
+  }
+  .amount {
+    @apply text-right whitespace-nowrap tabular-nums;
+  }
 }

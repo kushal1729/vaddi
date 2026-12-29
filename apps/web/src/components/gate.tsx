@@ -1,12 +1,16 @@
 'use client'
+import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { Say, useI18n, type Key } from '@/i18n'
 import { backend } from '@/lib/backend'
-import { Cover } from './cover'
+import { BookProvider } from './book-provider'
+import { Brand } from './brand'
+import { Front, Shell } from './shell'
 import { text, useSubmit } from './use-submit'
 
 const problems: Record<string, Key> = {
   INVALID_EMAIL_OR_PASSWORD: 'wrongCredentials',
+  INVALID_PASSWORD: 'wrongPassword',
   PASSWORD_TOO_SHORT: 'passwordShort',
   INVALID_TOKEN: 'linkExpired',
   TOKEN_EXPIRED: 'linkExpired',
@@ -20,8 +24,8 @@ export function check(error: AuthError) {
   throw known ? new Say(known) : new Error(error.message)
 }
 
-/** Tells this browser's other tabs that an email was confirmed, or that someone signed in. */
-type News = 'confirmed' | 'signed-in'
+/** Tells this browser's other tabs that an email was confirmed, or that someone signed in or out. */
+type News = 'confirmed' | 'signed-in' | 'signed-out'
 function tell(news: News) {
   const channel = new BroadcastChannel('vaddi')
   channel.postMessage(news)
@@ -39,8 +43,9 @@ function useNews(news: News, act: () => void) {
 /** Shows the book only to a signed-in user. The database enforces access; this only picks the screen. */
 export function Gate({ children }: { children: ReactNode }) {
   const { t } = useI18n()
+  const router = useRouter()
   const [state, setState] = useState<'checking' | 'in' | 'out'>('checking')
-  const [arrival, setArrival] = useState<'confirmed' | 'linkExpired'>() // how an emailed link ended
+  const [arrival, setArrival] = useState<'confirmed' | 'linkExpired' | 'accountDeleted'>() // what just happened, to say so once
   useEffect(() => {
     const query = new URLSearchParams(location.search)
     void backend().auth.getSession().then(({ data }) => {
@@ -52,16 +57,22 @@ export function Gate({ children }: { children: ReactNode }) {
       setState(data?.session ? 'in' : 'out')
     })
   }, [])
+  useNews('signed-out', () => setState('out'))
   useNews('signed-in', async () => { if ((await backend().auth.getSession()).data?.session) setState('in') })
 
-  if (state === 'checking') return <Cover><p role="status">{t('opening')}</p></Cover>
-  const notice = arrival && <p role="status" data-side={arrival === 'confirmed' ? 'lent' : 'owe'} className="rounded-sm bg-tint p-4 font-semibold text-side">{t(arrival)}</p>
-  if (state === 'out') return <Cover>{notice}<SignIn onSignedIn={() => { setState('in'); tell('signed-in') }} /></Cover>
+  if (state === 'checking') return <div className="grid min-h-dvh content-center justify-items-center gap-4"><Brand /><p role="status" className="text-ink-soft">{t('opening')}</p></div>
+  const notice = arrival && <p role="status" data-side={arrival === 'linkExpired' ? 'owe' : 'lent'} className="rounded-control bg-tint px-4 py-3 font-medium text-side">{t(arrival)}</p>
+  if (state === 'out') return <Front notice={notice}><SignIn onSignedIn={() => { setState('in'); tell('signed-in') }} /></Front>
   return (
-    <Cover onSignOut={async () => { await backend().auth.signOut(); setArrival(undefined); setState('out') }}>
-      {notice}
-      {children}
-    </Cover>
+    <BookProvider signOut={async (why) => {
+      await backend().auth.signOut()
+      setArrival(why)
+      setState('out')
+      tell('signed-out')
+      router.replace('/') // the next person to sign in starts at their own overview
+    }}>
+      <Shell notice={notice}>{children}</Shell>
+    </BookProvider>
   )
 }
 
@@ -93,14 +104,9 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const go = (next: Mode) => () => { setMode(next); setResetSentTo(''); setWaiting(undefined) }
 
   return (
-    <div className="grid gap-8 md:grid-cols-[1fr_24rem] md:gap-14">
-      <div className="max-w-xl">
-        <h1 className="text-3xl leading-snug font-bold text-balance sm:text-4xl sm:leading-snug">{t('heroTitle')}</h1>
-        <p className="mt-4 text-lg leading-relaxed">{t('heroText')}</p>
-      </div>
-      <div className="sheet grid content-start gap-4">
+    <div className="grid content-start gap-5">
         {waiting ? <ConfirmEmail {...waiting} onSignedIn={onSignedIn} /> : (
-          <form onSubmit={onSubmit} className="grid gap-4">
+          <form onSubmit={onSubmit} className="grid gap-5">
             <h2 className="text-2xl font-semibold">{t(titles[mode])}</h2>
             {resetSentTo ? <><p role="status">{t('resetSent', { email: resetSentTo })}</p><TestInbox /></> : (
               <>
@@ -113,7 +119,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
                   </label>
                 )}
                 {error && <p role="alert" className="error">{error}</p>}
-                <button className="button" disabled={busy}>{t(titles[mode])}</button>
+                <button className="button large" disabled={busy}>{t(titles[mode])}</button>
               </>
             )}
           </form>
@@ -126,7 +132,6 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
             </>
           ) : <button type="button" className="link" onClick={go('sign-in')}>{t('backToSignIn')}</button>}
         </div>
-      </div>
     </div>
   )
 }
@@ -159,7 +164,7 @@ function ConfirmEmail({ email, password, onSignedIn }: { email: string; password
       <p role="status" className="break-words">{t('confirmText', { email })}</p>
       <TestInbox />
       {error && <p role="alert" className="error">{error}</p>}
-      <form onSubmit={enter.onSubmit} className="grid"><button className="button" disabled={enter.busy}>{t('iConfirmed')}</button></form>
+      <form onSubmit={enter.onSubmit} className="grid"><button className="button large" disabled={enter.busy}>{t('iConfirmed')}</button></form>
       <p className="hint">{t('confirmHelp')}</p>
       <form onSubmit={resend.onSubmit}>
         {wait > 0
@@ -175,7 +180,7 @@ function TestInbox() {
   const { t } = useI18n()
   if (!process.env.LOCAL_MAIL_URL) return null
   return (
-    <p className="rounded-sm border border-dashed border-ink-soft p-3">
+    <p className="rounded-control bg-surface p-4 text-sm leading-relaxed ring-1 ring-line">
       {t('testInboxText')} <a className="link" href={process.env.LOCAL_MAIL_URL} target="_blank">{t('openTestInbox')}</a>
     </p>
   )

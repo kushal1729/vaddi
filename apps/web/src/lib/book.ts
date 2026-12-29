@@ -38,9 +38,30 @@ export type DueItem = {
   amount: number
 }
 
+/** One event in the history, on either side of the book. */
+export type HistoryItem = {
+  id: string
+  side: 'lent' | 'owe'
+  loanId: string
+  name: string
+  what: 'loan' | 'interest' | 'principal' | 'both' | 'emi'
+  date: string
+  amount: number
+  cashIn: boolean // money came to you: a borrower paid, or a bank gave a loan
+  note: string | null
+  reversed?: string
+}
+export type MonthPoint = { month: string; collected: number; paid: number; lent: number; owed: number }
+
+export const lineKind = (line: LedgerLine) => (line.isEmi ? 'emi' : !line.principal ? 'interest' : !line.interest ? 'principal' : 'both')
+const lineTotal = (line: LedgerLine) => line.interest + line.principal
+const lastDay = (month: string) => new Date(Date.parse(addMonths(`${month}-01`, 1)) - 86_400_000).toISOString().slice(0, 10)
+
 const later = (a: string, b: string) => (a > b ? a : b)
 const toPayment = (e: Entry): Payment => ({ kind: e.kind as Payment['kind'], amount: e.amount_paise, date: e.paid_on })
 const noDues: Dues = { overdue: 0, since: null, next: null }
+
+const sum = <T>(rows: T[], value: (row: T) => number) => rows.reduce((total, row) => total + value(row), 0)
 
 function ledgerLines(entries: Entry[], reasons: Map<string, string>): LedgerLine[] {
   const lines = new Map<string, LedgerLine>()
@@ -138,9 +159,42 @@ export function buildBook(raw: Raw, today: string) {
   }
   items.sort((a, b) => a.date.localeCompare(b.date))
 
-  const sum = <T>(rows: T[], value: (row: T) => number) => rows.reduce((total, row) => total + value(row), 0)
+
+  const events = (side: HistoryItem['side'], loan: { id: string; start_date: string; principal_paise: number; notes: string | null; lines: LedgerLine[] }, name: string): HistoryItem[] => [
+    { id: loan.id, side, loanId: loan.id, name, what: 'loan', date: loan.start_date, amount: loan.principal_paise, cashIn: side === 'owe', note: loan.notes },
+    ...loan.lines.map((line) => ({ id: line.id, side, loanId: loan.id, name, what: lineKind(line), date: line.date, amount: lineTotal(line), cashIn: side === 'lent', note: line.note, reversed: line.reversed }) as const),
+  ]
+  const history = [...lent.flatMap((l) => events('lent', l, l.borrower.name)), ...bank.flatMap((b) => events('owe', b, b.bank_name))]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .reverse() // newest first; on one day, a loan comes before its payments
+
+  // Up to a year of months, and at least six so a new book still shows a trend.
+  const thisMonth = today.slice(0, 7)
+  const monthsBack = (n: number) => addMonths(`${thisMonth}-01`, -n).slice(0, 7)
+  const firstMonth = history.at(-1)?.date.slice(0, 7) ?? thisMonth
+  const months: MonthPoint[] = []
+  for (let n = 11; n >= 0; n--) {
+    const month = monthsBack(n)
+    if (n > 5 && month < firstMonth) continue
+    const asOf = month === thisMonth ? today : lastDay(month)
+    const interest = (loans: { payments: Payment[] }[]) => sum(loans, (l) => sum(l.payments, (p) => (p.kind === 'interest' && p.date.startsWith(month) ? p.amount : 0)))
+    const outstanding = (loans: { terms: LoanTerms; payments: Payment[] }[]) => sum(loans, (l) => (l.terms.startDate > asOf ? 0 : Math.max(loanStatus(l.terms, l.payments, asOf).principalDue, 0)))
+    months.push({ month, collected: interest(lent), paid: interest(bank), lent: outstanding(lent), owed: outstanding(bank) })
+  }
+
+  // This month's progress: what has been collected and paid, against that plus what is still due by its last day.
+  const monthEnd = lastDay(thisMonth)
+  const stillDue = (dues: Dues) => dues.overdue + (dues.next && dues.next.date <= monthEnd ? dues.next.amount : 0)
+  const doneIn = (lines: LedgerLine[], counts: (line: LedgerLine) => number) => sum(lines, (line) => (line.reversed === undefined && line.date.startsWith(thisMonth) ? counts(line) : 0))
+  const collected = sum(lent, (l) => doneIn(l.lines, (line) => line.interest))
+  const paid = sum(bank, (b) => doneIn(b.lines, b.repayment === 'emi' ? (line) => (line.isEmi ? lineTotal(line) : 0) : lineTotal))
+  const progress = {
+    collected, toCollect: collected + sum(lent, (l) => (l.settled ? 0 : stillDue(l.dues))),
+    paid, toPay: paid + sum(bank, (b) => stillDue(b.dues) + (b.final && b.final.date <= monthEnd ? b.final.amount : 0)),
+  }
+
   return {
-    today, borrowers: raw.borrowers, lent: lentWithSources, bank, items,
+    today, borrowers: raw.borrowers, lent: lentWithSources, bank, items, history, months, progress,
     totals: {
       lentPrincipal: sum(lent, (l) => Math.max(l.status.principalDue, 0)),
       lentInterest: sum(lent, (l) => Math.max(l.status.interestDue, 0)),

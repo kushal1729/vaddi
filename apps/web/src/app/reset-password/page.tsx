@@ -1,8 +1,8 @@
 'use client'
 import Link from 'next/link'
 import { useState } from 'react'
-import { Cover } from '@/components/cover'
 import { check } from '@/components/gate'
+import { Front } from '@/components/shell'
 import { useSubmit } from '@/components/use-submit'
 import { Say, useI18n } from '@/i18n'
 import { backend } from '@/lib/backend'
@@ -17,19 +17,19 @@ export default function ResetPassword() {
     setDone(true)
   })
   return (
-    <Cover>
+    <Front>
       {done ? <p role="status">{t('passwordSet')} <Link href="/" className="link">{t('signIn')}</Link></p> : (
-        <form onSubmit={onSubmit} className="sheet grid w-full max-w-sm gap-4">
-          <h1 className="text-2xl font-semibold">{t('setNewPassword')}</h1>
+        <form onSubmit={onSubmit} className="grid gap-5">
+          <h2 className="text-2xl font-semibold">{t('setNewPassword')}</h2>
           <label className="field">{t('newPassword')}
             <input name="password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" />
             <span className="hint">{t('passwordHint')}</span>
           </label>
           {error && <p role="alert" className="error">{error}</p>}
-          <button className="button" disabled={busy}>{t('setPassword')}</button>
+          <button className="button large" disabled={busy}>{t('setPassword')}</button>
           <Link href="/" className="link">{t('backToSignIn')}</Link>
         </form>
       )}
-    </Cover>
+    </Front>
   )
 }

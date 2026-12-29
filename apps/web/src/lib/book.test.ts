@@ -60,3 +60,31 @@ it('treats an EMI as one line, and extra principal does not hide a missed EMI', 
   expect(gold!.lines).toHaveLength(2)
   expect(gold!.lines[0]).toMatchObject({ interest: 875_00, principal: 7_939_86, entryIds: ['e1', 'e2'] })
 })
+
+it('keeps one history of both sides, newest first', () => {
+  const r = raw()
+  r.entries = [entry('e1', { loan_id: 'l1' }, 'interest', 2_000_00, '2026-02-15'), entry('e2', { bank_loan_id: 'gold' }, 'interest', 875_00, '2026-02-15')]
+  expect(buildBook(r, '2026-02-20').history.map((h) => [h.name, h.what, h.cashIn, h.amount])).toEqual([
+    ['Gold Bank', 'interest', false, 875_00], ['Ravi', 'interest', true, 2_000_00],
+    ['Ravi', 'loan', false, LAKH], ['Gold Bank', 'loan', true, LAKH],
+  ])
+})
+
+it('tracks each month, and this month against what falls due in it', () => {
+  const r = raw()
+  r.entries = [
+    entry('e1', { loan_id: 'l1' }, 'interest', 1_500_00, '2026-02-16'),
+    entry('e2', { loan_id: 'l1' }, 'principal', 40_000_00, '2026-02-16'),
+    entry('e3', { loan_id: 'l1' }, 'interest', 9_00, '2026-02-16'),
+  ]
+  r.reversals = [{ entry_id: 'e3', reason: 'typo' }]
+  const { months, progress } = buildBook(r, '2026-02-20')
+  expect(months.map((m) => m.month)).toEqual(['2025-09', '2025-10', '2025-11', '2025-12', '2026-01', '2026-02'])
+  expect(months.slice(-3)).toEqual([
+    { month: '2025-12', collected: 0, paid: 0, lent: 0, owed: 0 },
+    { month: '2026-01', collected: 0, paid: 0, lent: LAKH, owed: LAKH },
+    { month: '2026-02', collected: 1_500_00, paid: 0, lent: 60_000_00, owed: LAKH },
+  ])
+  expect(progress).toEqual({ collected: 1_500_00, toCollect: 2_000_00, paid: 0, toPay: 875_00 })
+  expect(buildBook(r, '2027-06-20').months).toHaveLength(12)
+})

@@ -1,4 +1,4 @@
-const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', trailingZeroDisplay: 'stripIfInteger' })
 
 export const formatPaise = (paise: number) => rupees.format(paise / 100)
 /** For a box already labelled ₹. */

@@ -1,85 +1,157 @@
 'use client'
 import Link from 'next/link'
 import { useBook } from '@/components/book-provider'
-import { DueLabel } from '@/components/parts'
+import { Engraving } from '@/components/brand'
+import { MonthChart } from '@/components/charts'
+import { Bar, DueChip, Heading, HistoryList, Portrait, type Side } from '@/components/parts'
+import { RecordButton } from '@/components/payment'
 import { useI18n } from '@/i18n'
 import { formatPaise } from '@/lib/money'
 
-export default function Home() {
-  const { t } = useI18n()
-  const { totals, lent, bank } = useBook().book
-  const left = totals.comesIn - totals.goesOut
-  const profit = totals.comesIn - totals.charged
-  const money = { earned: formatPaise(totals.comesIn), charged: formatPaise(totals.charged) }
+export default function Overview() {
+  const { t, day } = useI18n()
+  const { book } = useBook()
+  const { lent, bank, months, history } = book
+  if (lent.length + bank.length === 0) return <Welcome />
   return (
     <>
-      {(lent.length > 0 || bank.length > 0) && (
-        <section aria-labelledby="month">
-          <h1 id="month" className="text-xl font-semibold">{t('eachMonth')}</h1>
-          <p className="mt-1 flex flex-wrap items-baseline gap-x-5 gap-y-1">
-            <Part side="lent" paise={totals.comesIn} label={t('comesIn')} />
-            <Part sign="−" side="owe" paise={totals.goesOut} label={t('goesOut')} />
-            <Part sign="=" paise={Math.abs(left)} label={t(left < 0 ? 'shortEachMonth' : 'leftForYou')} />
-          </p>
-          {bank.length > 0 && lent.length > 0 && (
-            <p className="mt-2 text-lg">{profit < 0 ? t('lossLine', { loss: formatPaise(-profit), ...money }) : t('profitLine', { profit: formatPaise(profit), ...money })}</p>
-          )}
-        </section>
-      )}
-      <div className="grid gap-8 md:grid-cols-2 md:gap-0">
-        <Page side="lent" />
-        <Page side="owe" />
+      <Heading title={t('home')} detail={day(book.today)} />
+      <Vault />
+      <section aria-labelledby="month" className="grid gap-4">
+        <h2 id="month" className="text-xl font-semibold">{t('thisMonth')}</h2>
+        <div className="grid items-start gap-6 @4xl:grid-cols-2">
+          <DuePanel side="lent" />
+          <DuePanel side="owe" />
+        </div>
+      </section>
+      <div className="grid items-start gap-6 @4xl:grid-cols-2">
+        <MonthChart title={t('interestByMonth')} shape="columns" points={months} series={[{ key: 'collected', side: 'lent', name: t('vaddiCollected') }, { key: 'paid', side: 'owe', name: t('bankInterestPaid') }]} />
+        <MonthChart title={t('outstanding')} shape="lines" points={months} series={[{ key: 'lent', side: 'lent', name: t('lentToOthers') }, { key: 'owed', side: 'owe', name: t('owedToBanks') }]} />
       </div>
+      <section aria-labelledby="recent" className="panel grid gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
+          <h2 id="recent" className="panel-title">{t('recent')}</h2>
+          <Link href="/history" className="link">{t('seeHistory')}</Link>
+        </div>
+        <HistoryList items={history.slice(0, 5)} />
+      </section>
     </>
   )
 }
 
-function Part({ sign, side, paise, label }: { sign?: string; side?: 'lent' | 'owe'; paise: number; label: string }) {
+/** The number the whole business turns on: what is earned on money lent, less what the banks charge for it. */
+function Vault() {
+  const { t } = useI18n()
+  const { totals, bank } = useBook().book
+  const profit = totals.comesIn - totals.charged
+  const left = totals.comesIn - totals.goesOut
+  // A rate as people here say it: rupees a month on each ₹100.
+  const vaddi = (interest: number, principal: number) => (principal ? Math.round((interest * 100_00) / principal) : 0)
+  const rates = [
+    { key: 'youLendAt', rate: vaddi(totals.comesIn, totals.lentPrincipal), colour: 'bg-lent-mark' },
+    { key: 'youBorrowAt', rate: vaddi(totals.charged, totals.owedPrincipal), colour: 'bg-[#ef8ba2]' },
+  ] as const
+  const most = Math.max(...rates.map((r) => r.rate), 1)
+  const holdings = [
+    { label: t('lentOut'), value: totals.lentPrincipal + totals.lentInterest, detail: t('principalPlusVaddi', { principal: formatPaise(totals.lentPrincipal), interest: formatPaise(totals.lentInterest) }) },
+    { label: t('youOwe'), value: totals.owedPrincipal + totals.owedInterest, detail: t('principalPlusInterest', { principal: formatPaise(totals.owedPrincipal), interest: formatPaise(totals.owedInterest) }) },
+    { label: t('cashLeft'), value: left, detail: t('cashLine', { in: formatPaise(totals.comesIn), out: formatPaise(totals.goesOut) }) },
+  ]
   return (
-    <span data-side={side} className="inline-flex flex-wrap items-baseline gap-x-2">
-      {sign && <span aria-hidden className="text-2xl">{sign}</span>}
-      <strong className="text-3xl font-bold tabular-nums text-side sm:text-4xl">{formatPaise(paise)}</strong> {label}
-    </span>
+    <section aria-labelledby="profit" className="vault relative overflow-hidden rounded-sheet bg-vault text-white">
+      <Engraving className="absolute -top-52 -right-56 w-[36rem] text-gold/30 sm:-right-44" />
+      <div className="relative grid gap-8 p-6 @2xl:p-8 @4xl:grid-cols-[1.2fr_1fr] @4xl:items-end @4xl:p-10">
+        <div>
+          <h2 id="profit" className="font-medium text-white/75">{t(profit < 0 ? 'lossTitle' : 'profitTitle')}</h2>
+          <p className="figure mt-2 text-[clamp(2rem,11vw,3.75rem)] leading-none text-gold">{formatPaise(Math.abs(profit))}</p>
+          <p className="mt-4 text-white/75">{t('profitFrom', { earned: formatPaise(totals.comesIn), charged: formatPaise(totals.charged) })}</p>
+        </div>
+        {bank.length > 0 && totals.lentPrincipal > 0 && (
+          <dl className="grid gap-4">
+            {rates.map(({ key, rate, colour }) => (
+              <div key={key} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+                <dt className="text-white/75">{t(key)}</dt>
+                <dd className="font-semibold">{t('vaddiEach', { rate: formatPaise(rate) })}</dd>
+                <dd aria-hidden className="col-span-2 h-1.5 rounded-full bg-white/10"><span className={`block h-full rounded-full ${colour}`} style={{ width: `${(rate / most) * 100}%` }} /></dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+      <dl className="relative grid border-t border-white/12 bg-vault/60 @2xl:grid-cols-3 @2xl:divide-x @2xl:divide-white/12">
+        {holdings.map(({ label, value, detail }) => (
+          <div key={label} className="px-6 py-5 @max-2xl:border-b @max-2xl:border-white/12 @max-2xl:last:border-0 @2xl:px-8 @4xl:px-10">
+            <dt className="text-sm text-white/75">{label}</dt>
+            <dd className="figure mt-1 text-2xl">{formatPaise(value)}</dd>
+            <dd className="mt-1 text-sm text-white/65">{detail}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
-/** One of the two facing pages. */
-function Page({ side }: { side: 'lent' | 'owe' }) {
+/** One side's month: how much is done, and who or what is next, late ones first. */
+function DuePanel({ side }: { side: Side }) {
   const { t } = useI18n()
-  const { totals, items, lent, bank } = useBook().book
+  const { book } = useBook()
   const isLent = side === 'lent'
-  const mine = items.filter((item) => item.side === side)
-  const none = (isLent ? lent : bank).length === 0
-  const [principal, interest] = isLent ? [totals.lentPrincipal, totals.lentInterest] : [totals.owedPrincipal, totals.owedInterest]
+  const [done, total] = isLent ? [book.progress.collected, book.progress.toCollect] : [book.progress.paid, book.progress.toPay]
+  const loans = isLent ? book.lent : book.bank
+  const items = book.items.filter((item) => item.side === side)
   return (
-    <section data-side={side} aria-labelledby={side} className={`flex flex-col bg-page ${isLent ? 'rounded-sm md:rounded-r-none' : 'rounded-sm md:rounded-l-none md:shadow-[inset_12px_0_12px_-12px_rgb(27_33_80/0.35)]'}`}>
-      <div className={`bg-side px-4 py-4 text-white sm:px-6 ${isLent ? 'rounded-t-sm md:rounded-tr-none' : 'rounded-t-sm md:rounded-tl-none'}`}>
-        <h2 id={side} className="text-lg font-semibold">{t(isLent ? 'lentOut' : 'owe')}</h2>
-        <p className="text-3xl font-bold tabular-nums">{formatPaise(principal + interest)}</p>
-        <p>{t(isLent ? 'principalPlusVaddi' : 'principalPlusInterest', { principal: formatPaise(principal), interest: formatPaise(interest) })}</p>
+    <section data-side={side} aria-labelledby={side} className="panel grid gap-5">
+      <div className="grid gap-3">
+        <h3 id={side} className="panel-title">{t(isLent ? 'collected' : 'paidToBanks')}</h3>
+        <p className="flex flex-wrap items-baseline gap-x-2"><span className="figure text-3xl">{formatPaise(done)}</span> <span className="text-ink-soft">{t('ofTotal', { total: formatPaise(total) })}</span></p>
+        <Bar done={done} total={total} />
+        <p className="text-sm text-ink-soft">{total === 0 ? t('nothingThisMonth') : done >= total ? t('allDone') : t('stillToGo', { amount: formatPaise(total - done) })}</p>
       </div>
-      <div className="flex grow flex-col gap-4 px-4 py-5 sm:px-6">
-        {none ? <p className="text-lg">{t(isLent ? 'noneLent' : 'noneOwed')}</p> : (
-          <div>
-            <h3 className="mb-1 text-xl font-semibold text-side">{t(isLent ? 'collectNow' : 'payNow')}</h3>
-            {mine.length === 0 ? <p>{t(isLent ? 'nothingToCollect' : 'nothingToPay')}</p> : (
-              <ul>
-                {mine.map((item) => (
-                  <li key={item.id + item.what} className="border-b border-rule last:border-0">
-                    <Link href={`/${side}/${item.id}`} className="grid grid-cols-[1fr_auto] gap-x-4 py-3 hover:bg-tint">
-                      <span className="truncate text-lg font-semibold">{item.name}</span>
-                      <span className="amount text-lg font-semibold text-side">{formatPaise(item.amount)}</span>
-                      <span className="col-span-2 flex flex-wrap justify-between gap-x-4"><DueLabel date={item.date} /><span className="text-ink-soft">{t(item.what)}</span></span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-3">
-          <Link href={`/${side}?add`} className="button">{t(isLent ? 'addLent' : 'addOwed')}</Link>
-          {!none && <Link href={`/${side}`} className="link">{t('seeAll')}</Link>}
+      {loans.length === 0 ? (
+        <div className="grid justify-items-start gap-4 border-t border-line pt-5">
+          <p className="text-ink-soft">{t(isLent ? 'noneLent' : 'noneOwed')}</p>
+          <Link href={`/${side}?add`} className="button quiet">{t(isLent ? 'addLent' : 'addOwed')}</Link>
+        </div>
+      ) : (
+        <div className="border-t border-line pt-4">
+          <h4 className="font-semibold">{t(isLent ? 'collectNow' : 'payNow')}</h4>
+          {items.length === 0 ? <p className="mt-2 text-ink-soft">{t(isLent ? 'nothingToCollect' : 'nothingToPay')}</p> : (
+            <ul className="divide-y divide-line">
+              {items.map((item) => (
+                <li key={item.id + item.what} className="relative -mx-5 flex items-center gap-4 px-5 py-4 transition-colors hover:bg-paper sm:-mx-6 sm:px-6">
+                  <span className="@max-sm:hidden"><Portrait side={side} name={item.name} /></span>
+                  <span className="grid min-w-0 grow justify-items-start gap-1.5">
+                    <Link href={`/${side}/${item.id}`} className="max-w-full truncate font-semibold after:absolute after:inset-0">{item.name}</Link>
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><DueChip date={item.date} /><span className="optical text-sm leading-tight text-ink-soft">{t(item.what)}</span></span>
+                  </span>
+                  <span className="grid shrink-0 justify-items-end gap-1.5 @md:flex @md:items-center @md:gap-4">
+                    <span className="amount text-lg">{formatPaise(item.amount)}</span>
+                    <RecordButton side={side} name={item.name} loan={loans.find((loan) => loan.id === item.id)!} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Welcome() {
+  const { t } = useI18n()
+  return (
+    <section className="vault relative overflow-hidden rounded-sheet bg-vault p-6 text-white @2xl:p-10 @4xl:p-14">
+      <Engraving className="absolute -right-56 -bottom-72 w-[44rem] text-gold/35" />
+      <div className="relative">
+        <h1 className="max-w-xl text-3xl leading-tight font-semibold @2xl:text-4xl @2xl:leading-tight">{t('heroTitle')}</h1>
+        <div className="mt-10 grid max-w-3xl gap-8 @2xl:grid-cols-2">
+          {(['lent', 'owe'] as const).map((side) => (
+            <div key={side} className="grid content-start justify-items-start gap-5 border-t border-white/20 pt-5">
+              <p className="leading-relaxed text-white/80">{t(side === 'lent' ? 'noneLent' : 'noneOwed')}</p>
+              <Link href={`/${side}?add`} className="button gold">{t(side === 'lent' ? 'addLent' : 'addOwed')}</Link>
+            </div>
+          ))}
         </div>
       </div>
     </section>

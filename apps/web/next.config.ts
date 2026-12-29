@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   // Both would write an AGENTS.md into this folder.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  devIndicators: false, // the badge covers the first tab on a phone; errors still show
   turbopack: { rules: { '*.css': { loaders: ['@tailwindcss/turbopack'], as: '*.css' } } },
   env: {
     // Both are public by design; row-level security protects the data.

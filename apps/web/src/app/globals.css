@@ -1,87 +1,241 @@
 @import "tailwindcss";
 
 /*
- * An open account book: two facing pages. Green is money coming to you, red is money you owe.
- * The indigo cover and turmeric stitching stay neutral so the two colours always mean the same thing.
+ * A private bank's book. Ink and paper carry everything; engraved gold is the one ornament.
+ * Emerald is money lent, garnet is money owed, amber means late. None of the three is used for anything else.
+ *
+ * Spacing steps by 8px (4px inside a control). Corners: 10px controls, 16px panels, 24px sheets and the vault.
+ * Controls are 44px tall, or 52px where the action is the point of the screen.
+ * Layouts follow the room they have (container queries), not the screen, so they also adapt to the sidebar and the text size.
+ * Every colour is light-dark(day, night). Sizes are in rem, so the text size setting scales the whole page.
  */
 @theme {
-  --color-cover: #252b63;
-  --color-cover-deep: #181d4a;
-  --color-thread: #f3bb32;
-  --color-ink: #1b2150;
-  --color-ink-soft: #545b86;
-  --color-rule: #d3d9ea;
-  --color-page: #ffffff;
-  --color-desk: #eceff7;
-  --color-lent: #0a6b4d;
-  --color-owe: #b01f33;
+  --color-ink: light-dark(#141a35, #edeff8);
+  --color-ink-lift: light-dark(#252d55, #ffffff);
+  --color-ink-soft: light-dark(#596080, #a4abc9);
+  --color-line: light-dark(#e2e5ee, #272e4e);
+  --color-edge: light-dark(#8d93ab, #6b7499);
+  --color-paper: light-dark(#f5f6fa, #0b0f20);
+  --color-surface: light-dark(#ffffff, #151a33);
+  --color-vault: light-dark(#10152e, #1c2349);
+  --color-gold: #d8b063;
+  --color-lent: light-dark(#0a6b4d, #62d3a4);
+  --color-lent-mark: light-dark(#1aa874, #27b984);
+  --color-lent-tint: light-dark(#e5f4ed, #12332f);
+  --color-owe: light-dark(#a3183a, #ff9db0);
+  --color-owe-mark: light-dark(#a3183a, #c4365a);
+  --color-owe-tint: light-dark(#fae9ed, #3a1a2c);
+  --color-late: light-dark(#7d4a00, #f2c56d);
+  --color-late-tint: light-dark(#fcf0d9, #3a2c14);
+  --radius-control: 0.625rem;
+  --radius-panel: 1rem;
+  --radius-sheet: 1.5rem;
   --font-sans: var(--font-telugu), var(--font-devanagari), system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 @theme inline {
   --color-side: var(--side);
+  --color-mark: var(--mark);
   --color-tint: var(--tint);
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --side: var(--color-ink);
-  --tint: var(--color-desk);
+  --mark: var(--color-ink);
+  --tint: var(--color-paper);
 }
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+[data-size="large"] { font-size: 112.5%; }
+[data-size="larger"] { font-size: 125%; }
 [data-side="lent"] {
   --side: var(--color-lent);
-  --tint: #e2f2ea;
+  --mark: var(--color-lent-mark);
+  --tint: var(--color-lent-tint);
 }
 [data-side="owe"] {
   --side: var(--color-owe);
-  --tint: #fbe7e8;
+  --mark: var(--color-owe-mark);
+  --tint: var(--color-owe-tint);
+}
+
+/* Anek's letters sit 0.17em above the middle of their line. This centres a one-line label beside an icon or in a box. */
+@utility optical {
+  padding-top: 0.34em;
 }
 
 @layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
-    @apply bg-desk font-sans text-ink;
-    font-size: 1.0625rem;
+    @apply bg-paper font-sans text-base text-ink antialiased;
+  }
+  /* A single column never grows past its container to fit a long figure. */
+  :where(.grid, .form-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  h1, h2, h3 {
+    @apply text-balance;
+    font-stretch: 108%;
+  }
+  button, a, summary, select {
+    touch-action: manipulation;
   }
   :focus-visible {
-    outline: 3px solid var(--color-ink);
-    outline-offset: 2px;
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
   }
-  .on-cover :focus-visible {
-    outline-color: var(--color-thread);
-  }
-  dialog::backdrop {
-    background: rgb(24 29 74 / 0.7);
+  .vault :focus-visible {
+    outline-color: var(--color-gold);
   }
 }
 
 @layer components {
-  .field {
-    @apply grid content-start gap-1 text-base font-medium;
+  /* Figures are set wide, the way amounts are printed on a cheque. */
+  .figure {
+    @apply font-semibold whitespace-nowrap;
+    font-stretch: 116%;
+    letter-spacing: -0.015em;
   }
-  .field :is(input, select) {
-    @apply h-12 w-full rounded-sm border border-ink-soft bg-page px-3 pt-1 text-lg font-normal;
+  .amount {
+    @apply text-right font-semibold whitespace-nowrap tabular-nums;
+    font-stretch: 108%;
   }
-  .hint {
-    @apply text-base font-normal text-ink-soft;
-  }
+
   .button {
-    @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-sm bg-side px-5 pt-1 text-center font-semibold text-white disabled:cursor-wait disabled:opacity-60;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control bg-ink px-5 pt-[calc(0.375rem+0.34em)] pb-1.5 text-center leading-tight font-semibold text-surface select-none;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(20 26 53 / 0.24), 0 6px 16px -6px rgb(20 26 53 / 0.4);
+    transition: background-color 140ms, box-shadow 140ms, transform 140ms;
+  }
+  .button:hover {
+    @apply bg-ink-lift;
+  }
+  .button:active {
+    transform: translateY(1px);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 1px rgb(20 26 53 / 0.3);
+  }
+  .button > svg {
+    @apply -mt-[0.34em] shrink-0;
+  }
+  .chip > svg {
+    @apply -mt-[0.17em] shrink-0;
+  }
+  .button.large {
+    @apply min-h-13 px-6 text-lg;
+  }
+  .button.quiet {
+    @apply bg-surface text-ink;
+    background-image: none;
+    box-shadow: inset 0 0 0 1px var(--color-line), 0 1px 2px rgb(20 26 53 / 0.06);
+  }
+  .button.quiet:hover {
+    box-shadow: inset 0 0 0 1px var(--color-edge), 0 1px 2px rgb(20 26 53 / 0.06);
+  }
+  .button.gold {
+    @apply bg-gold text-vault;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0) 60%);
+  }
+  .button.danger {
+    @apply bg-owe;
+  }
+  .button:disabled {
+    @apply cursor-wait opacity-75;
+  }
+  .button:disabled::before {
+    content: "";
+    @apply size-4 animate-spin rounded-full border-2 border-current border-t-transparent;
+  }
+  .icon-button {
+    @apply inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-control text-ink-soft transition-colors hover:bg-ink/6 hover:text-ink;
   }
   .link {
-    @apply cursor-pointer font-medium underline underline-offset-4;
+    @apply cursor-pointer font-medium text-ink underline decoration-edge underline-offset-4 transition-colors hover:decoration-ink;
+  }
+
+  .panel {
+    @apply @container rounded-panel bg-surface p-5 ring-1 ring-line sm:p-6;
+  }
+  .panel-title {
+    @apply text-lg leading-snug font-semibold;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-paper px-2.5 pt-[calc(0.25rem+0.17em)] pb-[calc(0.25rem-0.17em)] text-sm leading-tight font-medium text-ink-soft;
+  }
+  .chip.late {
+    @apply bg-late-tint text-late;
+  }
+  .chip.done {
+    @apply bg-lent-tint text-lent;
+  }
+
+  .field {
+    @apply grid content-start gap-1.5 leading-snug font-medium;
+  }
+  .field :is(input, select) {
+    @apply h-11 w-full rounded-control border border-edge bg-surface px-3.5 pt-[0.34em] text-base font-normal text-ink transition-shadow placeholder:text-edge;
+  }
+  .field :is(input, select):focus-visible {
+    @apply border-ink outline-none;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-ink) 18%, transparent);
+  }
+  .field select {
+    @apply appearance-none truncate pr-10;
+    background: var(--color-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237d86a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 0.875rem center;
+  }
+  .field.money input {
+    @apply h-14 text-2xl font-semibold tabular-nums;
+    font-stretch: 112%;
+  }
+  .choice {
+    @apply relative grid min-h-11 cursor-pointer place-content-center justify-items-center gap-1.5 rounded-control bg-surface px-3 py-2.5 text-center leading-tight font-medium text-ink-soft ring-1 ring-line transition-shadow hover:ring-edge has-checked:bg-paper has-checked:font-semibold has-checked:text-ink has-checked:ring-2 has-checked:ring-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink;
+  }
+  .hint {
+    @apply text-sm font-normal text-ink-soft;
   }
   .error {
     @apply font-medium text-owe;
   }
-  .amount {
-    @apply text-right whitespace-nowrap tabular-nums;
-  }
-  .sheet {
-    @apply rounded-sm bg-page p-4 sm:p-6;
-  }
   .form-grid {
-    @apply grid gap-4 sm:grid-cols-2;
+    @apply grid gap-5 sm:grid-cols-2;
   }
-  .form-grid > :is(h2, .wide, .error) {
+  .form-grid > :is(.wide, .error) {
     @apply sm:col-span-2;
   }
+
+  /* A panel that rises from the bottom on a phone and slides in from the edge on a wider screen. */
+  .sheet {
+    @apply fixed inset-x-0 top-auto bottom-0 m-0 flex max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-sheet bg-surface text-ink md:inset-y-0 md:right-0 md:left-auto md:h-dvh md:max-h-none md:w-[32rem] md:rounded-l-sheet md:rounded-tr-none;
+    overscroll-behavior: contain;
+    box-shadow: 0 0 80px rgb(16 21 46 / 0.35);
+  }
+  .sheet:not([open]) {
+    display: none;
+  }
+  .sheet.wide {
+    @apply md:w-[min(60rem,92vw)];
+  }
+  .sheet::backdrop {
+    background: rgb(16 21 46 / 0.5);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet[open] {
+      animation: rise 320ms var(--ease-out);
+    }
+    .sheet[open]::backdrop, .toast {
+      animation: appear 200ms;
+    }
+  }
+}
+@keyframes rise {
+  from { translate: var(--from-x, 0) var(--from-y, 24%); opacity: 0.4; }
+}
+@media (width >= 48rem) {
+  .sheet { --from-x: 24%; --from-y: 0; }
+}
+@keyframes appear {
+  from { opacity: 0; }
 }

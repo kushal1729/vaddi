@@ -1,5 +1,6 @@
 'use client'
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback } from 'react'
+import { deviceSetting } from '@/lib/device-setting'
 import { en, type Messages } from './en'
 import { hi } from './hi'
 import { te } from './te'
@@ -11,27 +12,13 @@ export type Lang = keyof typeof all
 export type Key = keyof Messages
 type Values = Record<string, string | number>
 
-const KEY = 'vaddi.language'
-const isLang = (value: string | null): value is Lang => value !== null && value in all
-const listeners = new Set<() => void>()
-
-function read(): Lang {
-  const saved = localStorage.getItem(KEY)
-  if (isLang(saved)) return saved
+export const language = deviceSetting('language', Object.keys(all) as Lang[], () => {
   const device = navigator.language.slice(0, 2)
-  return isLang(device) ? device : 'en'
-}
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
-}
-export function setLang(lang: Lang) {
-  localStorage.setItem(KEY, lang)
-  listeners.forEach((listener) => listener())
-}
+  return device in all ? (device as Lang) : 'en'
+})
 
 export function useI18n() {
-  const lang = useSyncExternalStore(subscribe, read, () => 'en' as const)
+  const lang = language.useValue()
   const t = useCallback(
     (key: Key, values: Values = {}) => all[lang][key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? '')),
     [lang],
@@ -40,7 +27,12 @@ export function useI18n() {
     (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(`${lang}-IN-u-nu-latn`, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
     [lang],
   )
-  return { lang, t, day }
+  /** Names a month given as YYYY-MM: "Nov", or "November 2026". */
+  const month = useCallback(
+    (value: string, length: 'short' | 'long') => new Date(`${value}-01T00:00:00Z`).toLocaleDateString(`${lang}-IN-u-nu-latn`, { month: length, year: length === 'long' ? 'numeric' : undefined, timeZone: 'UTC' }),
+    [lang],
+  )
+  return { lang, t, day, month }
 }
 
 /** An error whose message the person should read, in their language. */

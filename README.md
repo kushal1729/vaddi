@@ -10,11 +10,13 @@ This is a record-keeping tool. It does not offer, broker or arrange loans.
 
 The web app works on the local AWS Amplify stack and is not deployed yet. Alerts, the Android app and agents are planned in [docs/plan.md](docs/plan.md).
 
-- **Two sides, two colours.** Money you lent is green and money you owe is red, side by side like an open account book.
-- **Every month.** What comes in, what goes to banks, what is left, and who is late since when.
+- **Overview.** Your profit on interest, the rate you lend at beside the rate banks charge you, this month's collections and payments, and charts of the past year.
+- **Two sides, two colours.** Money you lent is green and money you owe is red, everywhere.
+- **History and passbook.** Every entry by month, with search, and a passbook for each loan with its running balance. Download either side as a file for Excel.
 - **Bank loans.** Gold, home, personal or other, repaid by EMI, by monthly interest, or all at the end, with rate changes.
 - **Where the money came from.** Link a lending to the bank loan behind it and see what you keep.
 - **Proofs.** Photos and PDFs of promissory notes, cheques and gold receipts, kept with the loan.
+- **Settings.** Language, light or dark theme, text size, password, other devices, records download, and deleting the account with everything in it.
 - **English, Telugu and Hindi.** To add a language, translate [en.ts](apps/web/src/i18n/en.ts) and list it in [index.ts](apps/web/src/i18n/index.ts).
 
 ## Run the tests

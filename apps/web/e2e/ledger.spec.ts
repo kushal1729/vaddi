@@ -35,7 +35,7 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await expect(place(page, '/settings')).toBeVisible()
 }
 
 /** This day of the month, `months` ago, in India; capped at 28 so every month has it. */
@@ -44,8 +44,19 @@ function monthsAgo(months: number) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, Math.min(now.getUTCDate(), 28))).toISOString().slice(0, 10)
 }
 
-const figure = (page: Page, label: string) => page.locator('dl > div', { hasText: label }).locator('dd')
-const fitsTheScreen = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+const figure = (page: Page, label: string) => page.locator('dl > div', { hasText: label }).locator('dd').first()
+const menu = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name, exact: true })
+const place = (page: Page, href: string) => page.locator(`a[href="${href}"]`).filter({ visible: true }).first()
+const choose = (page: Page, value: string) => page.locator(`label:has(input[value="${value}"])`).click()
+/** Changes the language in settings, then returns to the overview. */
+async function language(page: Page, code: string) {
+  await place(page, '/settings').click()
+  await choose(page, code)
+  await place(page, '/').click()
+}
+const sheet = (page: Page) => page.getByRole('dialog')
+// Compared with the device, not innerWidth: a phone zooms out to fit a page that is too wide, and innerWidth grows with it.
+const fitsTheScreen = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
 
 test.afterAll(() => {
   for (const email of created) execFileSync('aws', user('delete', '--email', email, '--yes'), { stdio: 'ignore' })
@@ -55,7 +66,7 @@ test('sign up, confirm the email, and choose a language', async ({ page, context
   const email = `asha-${randomUUID()}@example.com`
   created.push(email)
   await page.goto('/')
-  await expect(page.getByRole('banner')).toHaveCSS('background-color', 'rgb(37, 43, 99)') // the stylesheet loaded
+  await expect(page.locator('.vault')).toHaveCSS('background-color', 'rgb(16, 21, 46)') // the stylesheet loaded
   await page.screenshot({ path: info.outputPath('sign-in.png'), fullPage: true })
   await page.getByRole('button', { name: 'Create an account' }).click()
   await page.getByLabel('Your name').fill('Asha')
@@ -83,14 +94,14 @@ test('sign up, confirm the email, and choose a language', async ({ page, context
   await expect(page.getByText('Add the money you have lent.')).toBeVisible()
   await inbox.close()
 
-  await page.getByLabel('Language').selectOption('te')
-  await expect(page.getByRole('link', { name: 'ఇచ్చిన అప్పు రాయండి' })).toBeVisible()
+  await language(page, 'te')
+  await expect(page.getByRole('link', { name: 'ఇచ్చిన అప్పు రాయండి' }).first()).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'te')
   await page.screenshot({ path: info.outputPath('empty-te.png'), fullPage: true })
-  await page.getByLabel('భాష').selectOption('hi')
-  await expect(page.getByRole('link', { name: 'दिया हुआ उधार लिखें' })).toBeVisible()
+  await language(page, 'hi')
+  await expect(page.getByRole('link', { name: 'दिया हुआ उधार लिखें' }).first()).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('link', { name: 'दिया हुआ उधार लिखें' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'दिया हुआ उधार लिखें' }).first()).toBeVisible()
   await fitsTheScreen(page)
 })
 
@@ -109,7 +120,7 @@ test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser
   await expect(page.getByText('₹1,00,000 not lent out')).toBeVisible()
 
   // Lent to Ravi at ₹2 vaddi.
-  await page.getByRole('link', { name: 'Lent', exact: true }).click()
+  await menu(page, 'Lending').click()
   await page.getByRole('link', { name: 'Add money lent' }).click()
   await page.getByLabel('Name', { exact: true }).fill('రవి Kumar')
   await page.getByLabel('Phone (optional)').fill('98765 43210')
@@ -126,22 +137,27 @@ test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser
   await expect(page.getByText('You keep ₹1,125 a month from this loan after paying the bank.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Remind on WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/919876543210\?text=.*4%2C000/)
 
-  await page.getByRole('link', { name: 'Home' }).click()
-  await expect(page.getByText('₹2,000 comes in')).toBeVisible()
-  await expect(page.getByText('₹875 goes to banks')).toBeVisible()
-  await expect(page.getByText('₹1,125 left for you')).toBeVisible()
-  await expect(page.getByRole('link', { name: /Kumar.*₹4,000.*Late since/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Sri Gold.*₹1,750.*Late since/ })).toBeVisible()
+  await menu(page, 'Overview').click()
+  const profit = page.getByRole('region', { name: 'Profit on interest each month' })
+  await expect(profit).toContainText('₹1,125')
+  await expect(profit).toContainText('₹2,000 vaddi earned, less ₹875 bank interest')
+  await expect(profit).toContainText('You lend at₹2 vaddi')
+  await expect(profit).toContainText('Banks charge you₹0.88 vaddi')
+  const toCollect = page.getByRole('region', { name: 'Collected from borrowers' })
+  const toPay = page.getByRole('region', { name: 'Paid to banks' })
+  await expect(toCollect.getByRole('listitem')).toContainText(/Kumar.*Late since.*₹4,000/)
+  await expect(toPay.getByRole('listitem')).toContainText(/Sri Gold.*Late since.*₹1,750/)
   await page.screenshot({ path: info.outputPath('home.png'), fullPage: true })
   await fitsTheScreen(page)
-  await page.getByLabel('Language').selectOption('te')
+  await language(page, 'te')
   await page.screenshot({ path: info.outputPath('home-te.png'), fullPage: true })
   await fitsTheScreen(page)
-  await page.getByLabel('భాష').selectOption('en')
+  await language(page, 'en')
 
-  // The form offers what is due; one payment covers vaddi and some principal.
-  await page.getByRole('link', { name: /Kumar/ }).click()
+  // Collecting from the overview: the panel offers what is due; one payment covers vaddi and some principal.
+  await toCollect.getByRole('button', { name: /^Record a payment for/ }).click()
   await expect(page.getByLabel('Amount received (₹)')).toHaveValue('4,000')
+  await page.screenshot({ path: info.outputPath('payment.png') })
   await page.getByLabel('Amount received (₹)').fill('10,000')
   await page.getByLabel('Paid towards').selectOption('both')
   await page.route('**/ledger_entries*', async (route) => {
@@ -153,9 +169,23 @@ test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser
   await expect(page.getByText('That did not save. Try again.')).toBeVisible()
   await page.unroute('**/ledger_entries*')
   await page.getByRole('button', { name: 'Save payment' }).click()
-  await expect(figure(page, 'Vaddi due today')).toHaveText('₹0')
-  await expect(page.getByLabel('Amount received (₹)')).toHaveValue('')
-  await expect(page.getByRole('list').getByText('₹10,000')).toHaveCount(1)
+  await expect(sheet(page)).toBeHidden()
+  await expect(page.getByText('₹10,000 from రవి Kumar saved')).toBeVisible()
+  await expect(toCollect).toContainText('All done for this month')
+
+  await menu(page, 'History').click()
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3) // two loans and one payment, saved once
+  await expect(page.getByText('+₹10,000')).toBeVisible()
+  await page.getByRole('navigation', { name: 'Show' }).getByRole('link', { name: 'Borrowing' }).click()
+  await expect(page).toHaveURL(/side=owe/)
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1)
+  await page.getByRole('link', { name: 'All', exact: true }).click()
+  await page.getByLabel('Search by name').fill('kumar')
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2)
+  await page.screenshot({ path: info.outputPath('history.png'), fullPage: true })
+  await fitsTheScreen(page)
+  await page.getByRole('main').getByRole('link', { name: /Kumar/ }).first().click()
+  await expect(figure(page, 'Vaddi up to today')).toHaveText('₹0')
 
   await page.getByRole('button', { name: 'Reverse' }).click()
   await page.getByLabel('Why is this entry wrong?').fill('Wrong person')
@@ -191,6 +221,10 @@ test('repay a home loan by EMI', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Save loan' }).click()
 
   await expect(page.getByText('0 of 12 paid')).toBeVisible()
+  // Started from the button that is on every page.
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await sheet(page).getByRole('button', { name: /^Record a payment/ }).click()
+  await sheet(page).getByRole('button', { name: /Home Bank/ }).click()
   await expect(page.getByLabel('Amount paid (₹)')).toHaveValue('8,884.88')
   await page.getByRole('button', { name: 'Save payment' }).click()
   await expect(page.getByText('1 of 12 paid')).toBeVisible()
@@ -226,7 +260,7 @@ test('keep a photo of the promissory note', async ({ page }, info) => {
   await page.getByLabel('Add photo or PDF').setInputFiles({ name: 'note.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
   await expect(page.getByText(/^note\.png, /)).toBeVisible()
   await page.getByRole('button', { name: 'View' }).click()
-  const image = page.getByRole('dialog').getByRole('img')
+  const image = sheet(page).getByRole('img')
   await expect(image).toBeVisible()
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1650, 2200])
   await page.screenshot({ path: info.outputPath('proof.png') })
@@ -243,6 +277,7 @@ test('keep a photo of the promissory note', async ({ page }, info) => {
   await expect(page.getByText('No proof yet.')).toBeVisible()
   await page.getByRole('button', { name: 'Delete this loan' }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page).toHaveURL('/lent')
   await expect(page.getByText('Add the money you have lent.')).toBeVisible()
 })
 
@@ -257,4 +292,96 @@ test('a forgotten password can be reset', async ({ page }) => {
   await page.getByLabel('New password').fill(`${password}-new`)
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByText('Your new password is set.')).toBeVisible()
+})
+
+/** A loan at ₹2 vaddi with one payment, so there is something to show, download and delete. */
+async function lendAndCollect(page: Page, borrower: string) {
+  await page.getByRole('link', { name: 'Add money lent' }).click()
+  await page.getByLabel('Name', { exact: true }).fill(borrower)
+  await page.getByLabel('Amount lent (₹)').fill('1,00,000')
+  await page.getByLabel(/^Vaddi/).fill('2')
+  await page.getByLabel('Date given').fill(monthsAgo(2))
+  await page.getByRole('button', { name: 'Save loan' }).click()
+  await page.getByRole('button', { name: 'Record a payment' }).click()
+  await page.getByRole('button', { name: 'Save payment' }).click()
+  await expect(sheet(page)).toBeHidden()
+}
+
+test('settings: name, language, theme, text size and download', async ({ page }, info) => {
+  const email = account('settings')
+  const borrower = `Settings ${randomUUID()}`
+  await signIn(page, email)
+  await lendAndCollect(page, borrower)
+  await place(page, '/settings').click()
+  await expect(page.getByLabel('Email')).toHaveValue(email)
+  await page.getByLabel('Your name').fill('Lakshmi Devi')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+
+  // The look is kept, applies before the page draws, and every page still fits at the largest size.
+  await choose(page, 'dark')
+  await choose(page, 'larger')
+  await page.reload({ waitUntil: 'commit' })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(11, 15, 32)')
+  await expect(page.locator('html')).toHaveCSS('font-size', '20px')
+  await expect(page.getByLabel('Your name')).toHaveValue('Lakshmi Devi')
+  for (const code of ['te', 'hi', 'en']) {
+    await choose(page, code)
+    await expect(page.locator('html')).toHaveAttribute('lang', code)
+    await page.screenshot({ path: info.outputPath(`settings-${code}.png`), fullPage: true })
+    await fitsTheScreen(page)
+  }
+  for (const href of ['/', '/lent', '/owe', '/history']) {
+    await place(page, href).click()
+    await expect(page).toHaveURL(href)
+    await fitsTheScreen(page)
+  }
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download records' }).click()
+  const file = await saved
+  expect(file.suggestedFilename()).toMatch(/^vaddi-\d{4}-\d\d-\d\d\.csv$/)
+  const csv = readFileSync(await file.path(), 'utf8')
+  expect(csv).toContain(`"${borrower}","Lending","Vaddi received","4000.00","",""`)
+  expect(csv).toContain(`"${borrower}","Lending","Loan given","","100000.00","₹1,00,000 at ₹2 vaddi`)
+})
+
+test('settings: change the password, then delete the account', async ({ page, browser }, info) => {
+  const email = account('leaving')
+  const borrower = `Leaving ${randomUUID()}`
+  await signIn(page, email)
+  await lendAndCollect(page, borrower)
+
+  // Changing the password signs out the other device.
+  const other = await (await browser.newContext()).newPage()
+  await signIn(other, email)
+  await place(page, '/settings').click()
+  await page.getByRole('button', { name: 'Change password' }).click()
+  await sheet(page).getByLabel('Current password').fill('not-the-password')
+  await sheet(page).getByLabel('New password').fill(`${password}-2`)
+  await sheet(page).getByRole('button', { name: 'Change password' }).click()
+  await expect(page.getByText('That is not your current password.')).toBeVisible()
+  await sheet(page).getByLabel('Current password').fill(password)
+  await sheet(page).getByRole('button', { name: 'Change password' }).click()
+  await expect(page.getByText('Your password is changed.')).toBeVisible()
+  await other.reload()
+  await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+
+  const rows = () => execFileSync('aws', ['amplifygen3', 'local', 'db', 'query', `select count(*) as n from public.borrowers where name = '${borrower}'`], { encoding: 'utf8' })
+  expect(rows()).toMatch(/"n": "?1\b/)
+  await page.getByRole('button', { name: 'Delete my account' }).click()
+  await expect(sheet(page)).toContainText('Loans: 1. Payments: 1. Proofs: 0.')
+  await page.screenshot({ path: info.outputPath('delete.png') })
+  await sheet(page).getByLabel('Your password, to confirm').fill(password)
+  await sheet(page).getByRole('button', { name: 'Delete my account' }).click()
+  await expect(page.getByText('That is not your current password.')).toBeVisible()
+  await sheet(page).getByLabel('Your password, to confirm').fill(`${password}-2`)
+  await sheet(page).getByRole('button', { name: 'Delete my account' }).click()
+  await expect(page.getByText('Your account and everything in it are deleted.')).toBeVisible()
+  created.splice(created.indexOf(email), 1)
+  expect(rows()).toMatch(/"n": "?0\b/)
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(`${password}-2`)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByText('That email and password do not match.')).toBeVisible()
 })

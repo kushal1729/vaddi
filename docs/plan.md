@@ -37,7 +37,9 @@ Each phase ends with something that works and is tested.
 
 - Gold, home and other bank loans: EMI, monthly interest, or repaid at the end; rate changes
 - Links between bank loans and lendings, and what each lending keeps after the bank is paid
-- Home screen: collect and pay, late first; monthly in, out and left
+- Overview: profit on interest, this month's progress, collect and pay with late ones first, charts
+- History with search and download, and a passbook for each loan
+- Settings: name, language, theme, text size, password, other devices, deleting the account
 - Proof photos and PDFs; English, Telugu and Hindi
 
 **Done when** the README example shows ₹1,125 on screen. The browser tests check this.
@@ -71,4 +73,6 @@ Each phase ends with something that works and is tested.
 - **The $0 plan pauses the backend after 7 days without use, and has no point-in-time recovery.** Move to Pro ($20 a month) before storing real records.
 - **Lending rules vary by state, and Google Play has rules on loan apps.** Check both before inviting other users.
 - **Proof files are stored in Postgres.** Access rules and backups cover them, but they use up database space. Move them to S3 when they near the plan's limit.
+- **Deleting an account runs on the server** with the app's AWS role, because Amplify's backend has no endpoint for it. Test it on the preview site. Once point-in-time recovery is on, backups still hold the data until they expire.
+- **An email address cannot be changed.** Amplify's backend has that switched off today.
 - **The Telugu and Hindi text has not been checked by a native speaker.**

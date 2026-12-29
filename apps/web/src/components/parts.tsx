@@ -1,178 +1,204 @@
 'use client'
-import { loanStatus, splitPayment } from '@vaddi/engine'
+import { loanStatus } from '@vaddi/engine'
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock, Landmark } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useRef, useState, type ReactNode } from 'react'
-import { Say, useI18n, type Key } from '@/i18n'
-import { backend, insertOnce } from '@/lib/backend'
-import type { BankLoan, LedgerLine, LentLoan } from '@/lib/book'
-import { formatPaise, parseRupees, plainAmount, today } from '@/lib/money'
+import { useState, type ReactNode } from 'react'
+import { useI18n } from '@/i18n'
+import { backend } from '@/lib/backend'
+import { lineKind, type BankLoan, type HistoryItem, type LentLoan } from '@/lib/book'
+import { formatPaise } from '@/lib/money'
 import { useBook } from './book-provider'
 import { text, useSubmit } from './use-submit'
 
 export type Side = 'lent' | 'owe'
-/** Every loan row is owned by one of these two columns. */
+export type Loan = LentLoan | BankLoan
+/** Every row that belongs to a loan points at it through one of these two columns. */
 export const ownerOf = (side: Side, id: string) => (side === 'lent' ? { loan_id: id } : { bank_loan_id: id })
 
-export function DueLabel({ date }: { date: string }) {
+/** A borrower's initial, or a bank. Indian scripts join several characters into one letter, so letters are split by script rules. */
+export function Portrait({ side, name, large }: { side: Side; name: string; large?: boolean }) {
+  const [first] = new Intl.Segmenter().segment(name.trim())
+  return (
+    <span aria-hidden data-side={side} className={`grid shrink-0 place-items-center rounded-full bg-tint font-semibold text-side ${large ? 'size-16 text-2xl' : 'size-11 text-lg'}`}>
+      {side === 'owe' ? <Landmark size={large ? 28 : 20} /> : <span className="optical">{first?.segment.toUpperCase()}</span>}
+    </span>
+  )
+}
+
+/** What a loan needs next, or null when nothing is waiting. */
+export function dueOf(loan: Loan) {
+  if (loan.settled) return null
+  if (loan.dues.overdue > 0) return { date: loan.dues.since!, amount: loan.dues.overdue }
+  return loan.dues.next ?? ('final' in loan ? loan.final : null)
+}
+
+export function DueChip({ date }: { date: string }) {
   const { t, day } = useI18n()
   const now = useBook().book.today
-  if (date > now) return <span>{t('dueOn', { date: day(date) })}</span>
-  return <strong className="text-side">{date === now ? t('dueToday') : t('lateSince', { date: day(date) })}</strong>
+  if (date < now) return <span className="chip late"><CircleAlert aria-hidden size={14} />{t('lateSince', { date: day(date) })}</span>
+  if (date === now) return <span className="chip late"><Clock aria-hidden size={14} />{t('dueToday')}</span>
+  return <span className="chip">{t('dueOn', { date: day(date) })}</span>
 }
 
-/** The one line that says what a loan needs next. */
-export function DueLine({ loan }: { loan: LentLoan | BankLoan }) {
+export function StatusChip({ loan }: { loan: Loan }) {
   const { t } = useI18n()
-  const due = loan.dues.overdue > 0 ? { date: loan.dues.since!, amount: loan.dues.overdue } : loan.dues.next
-  if (loan.settled) return <span className="text-ink-soft">{t('settled')}</span>
-  if (!due) return <span className="text-ink-soft">{t('nothingDue')}</span>
-  return <span className="flex flex-wrap justify-between gap-x-4"><DueLabel date={due.date} /><span className="amount">{formatPaise(due.amount)}</span></span>
+  const due = dueOf(loan)
+  if (loan.settled) return <span className="chip done"><CircleCheck aria-hidden size={14} />{t('settled')}</span>
+  return due ? <DueChip date={due.date} /> : <span className="chip">{t('nothingDue')}</span>
 }
 
-export function Figure({ label, paise }: { label: string; paise: number }) {
+export function Stat({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-row-reverse items-baseline justify-between gap-1 sm:flex-col-reverse sm:items-start sm:justify-end">
-      <dd className="text-2xl font-bold tabular-nums text-side sm:text-3xl">{formatPaise(paise)}</dd>
-      <dt>{label}</dt>
+    <div className="min-w-0">
+      <dt className="text-sm text-ink-soft">{label}</dt>
+      <dd className="figure mt-1 text-2xl">{value}</dd>
+      {children && <dd className="mt-2 text-sm text-ink-soft">{children}</dd>}
     </div>
   )
 }
 
-/** The title band shared by the list pages and the loan pages. */
-export function Heading({ side, title, back, children }: { side: Side; title: string; back?: boolean; children?: ReactNode }) {
-  const { t } = useI18n()
+export function Bar({ done, total }: { done: number; total: number }) {
+  return <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-tint"><span className="block h-full rounded-full bg-mark" style={{ width: `${Math.min(total ? (done / total) * 100 : 0, 100)}%` }} /></span>
+}
+
+/** The top of a page: where you are, and the main thing to do here. */
+export function Heading({ title, detail, back, portrait, children }: { title: string; detail?: ReactNode; back?: { href: string; label: string }; portrait?: ReactNode; children?: ReactNode }) {
   return (
-    <div>
-      {back && <Link href={`/${side}`} className="link">{t(side)}</Link>}
-      <h1 className="mt-1 text-3xl leading-snug font-bold break-words text-side sm:text-4xl sm:leading-snug">{title}</h1>
-      {children}
+    <div className="grid gap-4">
+      {back && <Link href={back.href} className="-ml-1 inline-flex min-h-8 items-center gap-1 justify-self-start font-medium text-ink-soft transition-colors hover:text-ink"><ChevronLeft aria-hidden size={18} /><span className="optical">{back.label}</span></Link>}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div className="flex min-w-0 items-center gap-4">
+          {portrait}
+          <div className="min-w-0">
+            <h1 className="text-3xl leading-tight font-semibold break-words">{title}</h1>
+            {detail && <div className="mt-1 text-ink-soft">{detail}</div>}
+          </div>
+        </div>
+        {children && <div className="flex flex-wrap items-center gap-3">{children}</div>}
+      </div>
     </div>
   )
 }
 
-/** The list of loans on one side: running ones first, settled ones folded away. */
-export function LoanList<T extends LentLoan | BankLoan>({ side, loans, row }: { side: Side; loans: T[]; row: (loan: T) => { name: string; line: string } }) {
+/** The loans on one side: running ones first, settled ones folded away. */
+export function LoanList<T extends Loan>({ side, loans, row }: { side: Side; loans: T[]; row: (loan: T) => { name: string; line: string } }) {
   const { t } = useI18n()
   const list = (some: T[]) => (
-    <ul className="rounded-sm bg-page">
+    <ul className="panel divide-y divide-line py-0! sm:py-0!">
       {some.map((loan) => {
         const { name, line } = row(loan)
         return (
-          <li key={loan.id} className="border-b border-rule last:border-0">
-            <Link href={`/${side}/${loan.id}`} className="grid grid-cols-[1fr_auto] gap-x-4 px-4 py-4 hover:bg-tint sm:px-6">
-              <span className="truncate text-xl font-semibold">{name}</span>
-              <span className="amount text-xl font-semibold text-side">{formatPaise(Math.max(loan.status.principalDue, 0))}</span>
-              <span className="col-span-2 text-ink-soft">{line}</span>
-              <span className="col-span-2"><DueLine loan={loan} /></span>
+          <li key={loan.id}>
+            <Link href={`/${side}/${loan.id}`} className="group -mx-5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-paper sm:-mx-6 sm:px-6 @2xl:grid-cols-[auto_minmax(0,1fr)_auto_9rem_auto]">
+              <Portrait side={side} name={name} />
+              <span className="min-w-0 @max-xs:col-span-2"><span className="block truncate text-lg leading-snug font-semibold">{name}</span><span className="block text-sm text-ink-soft">{line}</span></span>
+              <span className="@max-2xl:order-last @max-2xl:col-span-2 @max-2xl:col-start-2"><StatusChip loan={loan} /></span>
+              <span className="amount text-lg @max-2xl:self-start @max-xs:col-span-2 @max-xs:col-start-2 @max-xs:text-left">{formatPaise(Math.max(loan.status.principalDue, 0))}</span>
+              <ChevronRight aria-hidden size={20} className="hidden text-edge transition-transform group-hover:translate-x-0.5 @2xl:block" />
             </Link>
           </li>
         )
       })}
     </ul>
   )
-  const running = loans.filter((loan) => !loan.settled)
+  // Whoever needs attention first is at the top.
+  const dueDate = (loan: T) => dueOf(loan)?.date ?? '9999'
+  const running = loans.filter((loan) => !loan.settled).sort((a, b) => dueDate(a).localeCompare(dueDate(b)))
   const settled = loans.filter((loan) => loan.settled)
   return (
     <>
       {running.length > 0 && list(running)}
-      {settled.length > 0 && <details><summary className="cursor-pointer py-2 font-semibold">{t('settledCount', { count: settled.length })}</summary>{list(settled)}</details>}
+      {settled.length > 0 && <details className="grid gap-4"><summary className="mb-3 cursor-pointer font-medium text-ink-soft hover:text-ink">{t('settledCount', { count: settled.length })}</summary>{list(settled)}</details>}
     </>
   )
 }
 
-type Towards = 'interest' | 'principal' | 'both' | 'emi'
+/** A loan's terms in one line. */
+export function useLoanLine() {
+  const { t, day } = useI18n()
+  return {
+    lentLine: (loan: LentLoan) => t('loanLine', { principal: formatPaise(loan.principal_paise), rate: formatPaise(loan.annual_bps / 12), date: day(loan.start_date) }),
+    bankLine: (loan: BankLoan) => t('bankLine', { principal: formatPaise(loan.principal_paise), rate: loan.rate / 100, date: day(loan.start_date) }),
+  }
+}
 
-/** Records money received on a loan given, or paid on a bank loan. */
-export function PaymentForm({ side, loan, isEmi }: { side: Side; loan: LentLoan | BankLoan; isEmi?: boolean }) {
+/** Names an entry: "Vaddi received", "EMI paid", "Loan given". */
+export function useEntryName() {
   const { t } = useI18n()
-  const { refresh } = useBook()
-  const ids = useRef({ payment: crypto.randomUUID(), first: crypto.randomUUID(), second: crypto.randomUUID() })
-  const isLent = side === 'lent'
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const amount = parseRupees(text(form, 'amount'))
-    if (!amount) throw new Say('enterAmount')
-    const paid_on = text(form, 'date')
-    const towards = text(form, 'towards') as Towards
-    const split = towards === 'interest' ? { interest: amount, principal: 0 }
-      : towards === 'principal' ? { interest: 0, principal: amount }
-      : splitPayment(loanStatus(loan.terms, loan.payments, paid_on).interestDue, amount)
-    const parts = [
-      { id: ids.current.first, kind: 'interest', amount_paise: split.interest },
-      { id: ids.current.second, kind: 'principal', amount_paise: split.principal },
-    ].filter((part) => part.amount_paise > 0)
-    await insertOnce('ledger_entries', ...parts.map((part) => ({
-      ...part, ...ownerOf(side, loan.id), paid_on, payment_id: ids.current.payment, is_emi: towards === 'emi', note: text(form, 'note') || null,
-    })))
-    await refresh()
-  })
-  const options: [Towards, Key][] = [
-    ...(isEmi ? [['emi', 'towardsEmi'] as [Towards, Key]] : []),
-    ['interest', isLent ? 'towardsVaddi' : 'towardsInterest'],
-    ['principal', isEmi ? 'towardsExtra' : 'towardsPrincipal'],
-    ...(isEmi ? [] : [['both', isLent ? 'towardsBothVaddi' : 'towardsBothInterest'] as [Towards, Key]]),
-  ]
-  // Only money already due is filled in, so pressing Save twice cannot record next month too.
-  const due = loan.dues.overdue
+  return (side: Side, what: HistoryItem['what']) => {
+    if (what === 'loan') return t(side === 'lent' ? 'loanGiven' : 'loanTaken')
+    const interest = t(side === 'lent' ? 'whatVaddi' : 'whatInterest')
+    const name = { interest, emi: t('whatEmi'), principal: t('whatPrincipalOnly'), both: t('whatBoth', { what: interest }) }[what]
+    return t(side === 'lent' ? 'received' : 'paid', { what: name })
+  }
+}
+
+/** Entries from both sides. The arrow and the sign show which way the money moved; the colour shows which side it belongs to. */
+export function HistoryList({ items }: { items: HistoryItem[] }) {
+  const { t, day } = useI18n()
+  const nameOf = useEntryName()
   return (
-    <form onSubmit={onSubmit} className="sheet form-grid">
-      <h2 className="text-2xl font-semibold">{t('recordPayment')}</h2>
-      <label className="field">{t(isLent ? 'amountReceived' : 'amountPaid')}
-        <input name="amount" inputMode="decimal" required defaultValue={due > 0 ? plainAmount(due) : ''} />
-      </label>
-      <label className="field">{t('paidTowards')}
-        <select name="towards">{options.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select>
-      </label>
-      <label className="field">{t(isLent ? 'dateReceived' : 'datePaid')}<input name="date" type="date" required defaultValue={today()} min={loan.start_date} max={today()} /></label>
-      <label className="field">{t('noteOptional')}<input name="note" maxLength={500} /></label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="wide"><button className="button" disabled={busy}>{t('savePayment')}</button></div>
-    </form>
+    <ul className="divide-y divide-line">
+      {items.map((item) => {
+        const Arrow = item.cashIn ? ArrowDownLeft : ArrowUpRight
+        const struck = item.reversed !== undefined ? 'text-ink-soft line-through' : ''
+        return (
+          <li key={item.id} data-side={item.side} className="relative -mx-5 flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-paper sm:-mx-6 sm:px-6">
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-tint text-side"><Arrow size={18} /></span>
+            <span className="min-w-0 grow">
+              <Link href={`/${item.side}/${item.loanId}`} className="block truncate font-semibold after:absolute after:inset-0">{item.name}</Link>
+              <span className="block truncate text-sm text-ink-soft">{item.reversed !== undefined ? t('reversed', { reason: item.reversed }) : nameOf(item.side, item.what)}</span>
+            </span>
+            <span className="shrink-0">
+              <span className={`amount block ${struck}`}>{`${item.cashIn ? '+' : '−'}${formatPaise(item.amount)}`}</span>
+              <span className="block text-right text-sm text-ink-soft">{day(item.date)}</span>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-export function Ledger({ side, loan }: { side: Side; loan: LentLoan | BankLoan }) {
-  const { t } = useI18n()
-  const interest = side === 'lent' ? 'whatVaddi' : 'whatInterest'
-  const what = (line: LedgerLine): Key => (line.isEmi ? 'whatEmi' : !line.principal ? interest : !line.interest ? 'whatPrincipalOnly' : 'whatBoth')
+/** One loan's entries, newest first, with the principal left after each. */
+export function Passbook({ side, loan }: { side: Side; loan: Loan }) {
+  const { t, day } = useI18n()
+  const nameOf = useEntryName()
+  const interest = t(side === 'lent' ? 'whatVaddi' : 'whatInterest')
+  const balance = (date: string) => loanStatus(loan.terms, loan.payments, date).principalDue
+  const columns = 'grid grid-cols-[1fr_auto] gap-x-4 @lg:grid-cols-[6.5rem_1fr_7rem_7rem]'
   return (
-    <section aria-labelledby="ledger">
-      <h2 id="ledger" className="mb-3 text-2xl font-semibold">{t('ledger')}</h2>
-      <ol className="rounded-sm bg-page">
-        <Row date={loan.start_date} text={t(side === 'lent' ? 'loanGiven' : 'loanTaken')} paise={loan.principal_paise} />
-        {loan.lines.map((line) => (
-          <Row
-            key={line.id}
-            date={line.date}
-            text={t(side === 'lent' ? 'received' : 'paid', { what: t(what(line), { what: t(interest) }) })}
-            paise={line.interest + line.principal}
-            split={line.interest && line.principal ? t('paymentSplit', { what: t(interest), interest: formatPaise(line.interest), principal: formatPaise(line.principal) }) : undefined}
-            note={line.note}
-            reversed={line.reversed}
-          >
-            {!line.reversed && <Reverse entryIds={line.entryIds} />}
-          </Row>
-        ))}
+    <section aria-labelledby="passbook" className="panel">
+      <h2 id="passbook" className="panel-title">{t('ledger')}</h2>
+      <div aria-hidden className={`${columns} mt-4 border-b border-line pb-2 text-sm text-ink-soft @max-lg:hidden`}>
+        <span>{t('date')}</span><span>{t('details')}</span><span className="text-right">{t('amount')}</span><span className="text-right">{t('balance')}</span>
+      </div>
+      <ol className="divide-y divide-line">
+        {loan.lines.toReversed().map((line) => {
+          const struck = line.reversed !== undefined ? 'text-ink-soft line-through' : ''
+          return (
+            <li key={line.id} className={`${columns} py-3`}>
+              <span className="text-ink-soft @max-lg:order-1 @max-lg:col-span-2 @max-lg:text-sm">{day(line.date)}</span>
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-4">
+                <span className={`font-medium ${struck}`}>{nameOf(side, lineKind(line))}</span>
+                {line.reversed === undefined && <Reverse entryIds={line.entryIds} />}
+                {line.interest > 0 && line.principal > 0 && <span className={`basis-full text-sm ${struck || 'text-ink-soft'}`}>{t('paymentSplit', { what: interest, interest: formatPaise(line.interest), principal: formatPaise(line.principal) })}</span>}
+                {(line.note || line.reversed !== undefined) && <span className="basis-full text-sm break-words text-ink-soft">{line.reversed !== undefined ? t('reversed', { reason: line.reversed }) : line.note}</span>}
+              </div>
+              <span className={`amount ${struck}`}>{formatPaise(line.interest + line.principal)}</span>
+              <span className="amount font-normal! text-ink-soft @max-lg:hidden">{line.reversed === undefined && formatPaise(balance(line.date))}</span>
+            </li>
+          )
+        })}
+        <li className={`${columns} py-3`}>
+          <span className="text-ink-soft @max-lg:order-1 @max-lg:col-span-2 @max-lg:text-sm">{day(loan.start_date)}</span>
+          <span className="font-medium">{nameOf(side, 'loan')}</span>
+          <span className="amount">{formatPaise(loan.principal_paise)}</span>
+          <span className="amount font-normal! text-ink-soft @max-lg:hidden">{formatPaise(loan.principal_paise)}</span>
+        </li>
       </ol>
     </section>
-  )
-}
-
-/** One ruled line of the book, with the date left of the margin. */
-function Row({ date, text, note, split, paise, reversed, children }: { date: string; text: string; note?: string | null; split?: string; paise: number; reversed?: string; children?: ReactNode }) {
-  const { t, day } = useI18n()
-  const struck = reversed ? 'text-ink-soft line-through' : ''
-  return (
-    <li className="grid grid-cols-[7.25rem_1fr] border-b border-rule last:border-0">
-      <span className="border-r-2 border-side px-3 py-3 whitespace-nowrap">{day(date)}</span>
-      <div className="grid grid-cols-[1fr_auto] gap-x-3 px-3 py-3 sm:px-5">
-        <span className={struck || 'font-medium'}>{text}</span>
-        <span className={`amount ${struck || 'font-semibold'}`}>{formatPaise(paise)}</span>
-        {split && <span className={`col-span-2 ${struck || 'text-ink-soft'}`}>{split}</span>}
-        {(note || reversed) && <span className="col-span-2 break-words text-ink-soft">{reversed ? t('reversed', { reason: reversed }) : note}</span>}
-        {children && <div className="col-span-2">{children}</div>}
-      </div>
-    </li>
   )
 }
 
@@ -186,14 +212,14 @@ function Reverse({ entryIds }: { entryIds: string[] }) {
     if (error && error.code !== 'WRITE_CONFLICT') throw new Error(error.message)
     await refresh()
   })
-  if (!open) return <button className="link text-ink-soft" onClick={() => setOpen(true)}>{t('reverse')}</button>
+  if (!open) return <button className="cursor-pointer text-sm text-ink-soft underline decoration-line underline-offset-4 transition-colors hover:text-ink hover:decoration-ink" onClick={() => setOpen(true)}>{t('reverse')}</button>
   return (
-    <form onSubmit={onSubmit} className="mt-2 grid gap-3">
-      <label className="field">{t('whyWrong')}<input name="reason" required pattern=".*\S.*" maxLength={500} autoFocus /></label>
+    <form onSubmit={onSubmit} className="order-last mt-3 grid basis-full gap-3">
+      <label className="field">{t('whyWrong')}<input name="reason" required pattern=".*\S.*" maxLength={500} autoComplete="off" /></label>
       {error && <p role="alert" className="error">{error}</p>}
-      <div className="flex flex-wrap items-center gap-5">
+      <div className="flex flex-wrap gap-3">
         <button className="button" disabled={busy}>{t('reverseEntry')}</button>
-        <button type="button" className="link" onClick={() => setOpen(false)}>{t('keepIt')}</button>
+        <button type="button" className="button quiet" onClick={() => setOpen(false)}>{t('keepIt')}</button>
       </div>
     </form>
   )
@@ -204,21 +230,21 @@ export function ConfirmDelete({ label, ask, onDelete }: { label: string; ask: st
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const { busy, error, onSubmit } = useSubmit(onDelete)
-  if (!open) return <button className="link text-ink-soft" onClick={() => setOpen(true)}>{label}</button>
+  if (!open) return <button className="link min-h-8 justify-self-start text-sm text-ink-soft" onClick={() => setOpen(true)}>{label}</button>
   return (
-    <form onSubmit={onSubmit} data-side="owe" className="grid gap-3 rounded-sm bg-tint p-3">
-      <p className="font-medium text-ink">{ask}</p>
+    <form onSubmit={onSubmit} className="grid gap-3 rounded-control bg-owe-tint p-4">
+      <p className="font-medium">{ask}</p>
       {error && <p role="alert" className="error">{error}</p>}
-      <div className="flex flex-wrap items-center gap-5">
-        <button className="button" disabled={busy}>{t('delete')}</button>
-        <button type="button" className="link text-ink" onClick={() => setOpen(false)}>{t('keepIt')}</button>
+      <div className="flex flex-wrap gap-3">
+        <button className="button danger" disabled={busy}>{t('delete')}</button>
+        <button type="button" className="button quiet" onClick={() => setOpen(false)}>{t('keepIt')}</button>
       </div>
     </form>
   )
 }
 
 /** Only for a loan added by mistake: once a payment exists the database refuses. */
-export function DeleteLoan({ side, loan }: { side: Side; loan: LentLoan | BankLoan }) {
+export function DeleteLoan({ side, loan }: { side: Side; loan: Loan }) {
   const { t } = useI18n()
   const router = useRouter()
   const { refresh } = useBook()
@@ -232,3 +258,4 @@ export function DeleteLoan({ side, loan }: { side: Side; loan: LentLoan | BankLo
     }} />
   )
 }
+

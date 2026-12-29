@@ -2,8 +2,9 @@
 import { Camera, FileText, Image as Picture } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useI18n, type Key } from '@/i18n'
-import { backend, insertOnce } from '@/lib/backend'
+import { backend } from '@/lib/backend'
 import type { Doc } from '@/lib/book'
+import { sure } from '@/lib/changes'
 import { fromHex, prepareProof, toHex } from '@/lib/proof-file'
 import { useBook } from './book-provider'
 import { ConfirmDelete, ownerOf, type Side } from './parts'
@@ -18,18 +19,17 @@ const label = (doc: Doc) => kinds[doc.kind as keyof typeof kinds]
 
 export function Proofs({ side, loanId, documents, usual }: { side: Side; loanId: string; documents: Doc[]; usual: keyof typeof kinds }) {
   const { t, day } = useI18n()
-  const { refresh } = useBook()
+  const { record, refresh } = useBook()
   const picker = useRef<HTMLInputElement>(null)
   const [viewing, setViewing] = useState<Doc>()
   const { busy, error, run } = useSubmit(async (form) => {
     const file = form.get('file') as File
     if (!file?.size) return
     const { mime, bytes } = await prepareProof(file)
-    await insertOnce('documents', {
+    await record(t('saved'), { table: 'documents', rows: [{
       id: crypto.randomUUID(), ...ownerOf(side, loanId), kind: String(form.get('kind')),
       file_name: file.name.slice(-200) || 'proof', mime_type: mime, content: toHex(bytes),
-    })
-    await refresh()
+    }] })
   })
   return (
     <section aria-labelledby="proofs" className="panel grid gap-5">
@@ -44,8 +44,7 @@ export function Proofs({ side, loanId, documents, usual }: { side: Side; loanId:
               <button className="button quiet" onClick={() => setViewing(doc)}>{t('view')}</button>
               <span className="col-span-2 col-start-2">
                 <ConfirmDelete label={t('delete')} ask={t('deleteProofAsk')} onDelete={async () => {
-                  const { error } = await backend().from('documents').delete().eq('id', doc.id)
-                  if (error) throw new Error(error.message)
+                  await sure(backend().from('documents').delete().eq('id', doc.id))
                   await refresh()
                 }} />
               </span>

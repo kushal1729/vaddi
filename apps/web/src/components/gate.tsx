@@ -1,11 +1,11 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { Say, useI18n, type Key } from '@/i18n'
-import { backend } from '@/lib/backend'
+import { backend, rememberedOwner, rememberOwner, type Owner } from '@/lib/backend'
+import { forgetAll, forgetCopies } from '@/lib/device-store'
 import { BookProvider } from './book-provider'
-import { Brand } from './brand'
-import { Front, Shell } from './shell'
+import { Front, Shell, Splash } from './shell'
 import { text, useSubmit } from './use-submit'
 
 const problems: Record<string, Key> = {
@@ -40,34 +40,64 @@ function useNews(news: News, act: () => void) {
   }, [news])
 }
 
+type Arrival = 'confirmed' | 'linkExpired' | 'accountDeleted' | 'sessionEnded' // what just happened, to say so once
+
+/** Asks the server who is signed in. Undefined means it could not say, which must not lock anyone out. */
+async function whoIsHere(): Promise<Owner | null | undefined> {
+  const { data, error } = await backend().auth.getSession()
+  const user = data?.session?.user
+  if (user) return { id: user.id, name: user.name ?? '', email: user.email ?? '' }
+  return error && error.status !== 401 ? undefined : null
+}
+
 /** Shows the book only to a signed-in user. The database enforces access; this only picks the screen. */
 export function Gate({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const router = useRouter()
-  const [state, setState] = useState<'checking' | 'in' | 'out'>('checking')
-  const [arrival, setArrival] = useState<'confirmed' | 'linkExpired' | 'accountDeleted'>() // what just happened, to say so once
+  const [owner, setOwner] = useState<Owner | null>() // undefined while checking
+  const [arrival, setArrival] = useState<Arrival>()
+  const enter = useCallback((next: Owner | null) => {
+    rememberOwner(next)
+    setOwner((now) => (now && next && JSON.stringify(now) === JSON.stringify(next) ? now : next))
+  }, [])
+  const look = useCallback(async () => {
+    const here = await whoIsHere()
+    if (here) return enter(here)
+    const last = rememberedOwner()
+    if (here === undefined) return setOwner((now) => now ?? last) // no connection: open this device's own copy
+    if (last) {
+      await forgetCopies()
+      setArrival('sessionEnded')
+    }
+    enter(null)
+  }, [enter])
   useEffect(() => {
     const query = new URLSearchParams(location.search)
-    void backend().auth.getSession().then(({ data }) => {
-      if (query.has('confirmed') || query.has('error')) {
-        setArrival(query.has('error') ? 'linkExpired' : 'confirmed')
-        if (!query.has('error')) tell('confirmed')
-        history.replaceState(null, '', location.pathname)
-      }
-      setState(data?.session ? 'in' : 'out')
+    const came = query.has('error') ? 'linkExpired' : query.has('confirmed') ? 'confirmed' : undefined
+    if (came === 'confirmed') tell('confirmed')
+    if (came) history.replaceState(null, '', location.pathname)
+    void Promise.resolve().then(() => {
+      if (came) setArrival(came)
+      const last = rememberedOwner()
+      if (last && !came) setOwner(last) // open at once; the check still runs
+      return look()
     })
-  }, [])
-  useNews('signed-out', () => setState('out'))
-  useNews('signed-in', async () => { if ((await backend().auth.getSession()).data?.session) setState('in') })
+  }, [look])
+  useNews('signed-out', () => { rememberOwner(null); setOwner(null) })
+  useNews('signed-in', () => void look())
 
-  if (state === 'checking') return <div className="grid min-h-dvh content-center justify-items-center gap-4"><Brand /><p role="status" className="text-ink-soft">{t('opening')}</p></div>
-  const notice = arrival && <p role="status" data-side={arrival === 'linkExpired' ? 'owe' : 'lent'} className="rounded-control bg-tint px-4 py-3 font-medium text-side">{t(arrival)}</p>
-  if (state === 'out') return <Front notice={notice}><SignIn onSignedIn={() => { setState('in'); tell('signed-in') }} /></Front>
+  if (owner === undefined) return <Splash />
+  const bad = arrival === 'linkExpired' || arrival === 'sessionEnded'
+  const notice = arrival && <p role="status" data-side={bad ? 'owe' : 'lent'} className="rounded-control bg-tint px-4 py-3 font-medium text-side">{t(arrival)}</p>
+  if (!owner) return <Front notice={notice}><SignIn onSignedIn={async () => { setArrival(undefined); await look(); tell('signed-in') }} /></Front>
   return (
-    <BookProvider signOut={async (why) => {
-      await backend().auth.signOut()
+    <BookProvider key={owner.id} owner={owner} onSessionEnded={look} renamed={(name) => enter({ ...owner, name })} signOut={async (why) => {
+      const { error } = await backend().auth.signOut()
+      if (why !== 'accountDeleted') check(error) // offline, the session would live on, so say so
+      rememberOwner(null)
+      await forgetAll()
       setArrival(why)
-      setState('out')
+      setOwner(null)
       tell('signed-out')
       router.replace('/') // the next person to sign in starts at their own overview
     }}>
@@ -79,7 +109,7 @@ export function Gate({ children }: { children: ReactNode }) {
 type Mode = 'sign-in' | 'sign-up' | 'forgot'
 const titles = { 'sign-in': 'signIn', 'sign-up': 'createAccount', forgot: 'sendResetLink' } as const
 
-function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const { t } = useI18n()
   const [mode, setMode] = useState<Mode>('sign-in')
   const [resetSentTo, setResetSentTo] = useState('')
@@ -98,7 +128,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       const { error } = await auth.signIn.email({ email, password })
       if (error?.code === 'EMAIL_NOT_VERIFIED') return setWaiting({ email, password })
       check(error)
-      onSignedIn()
+      await onSignedIn()
     }
   })
   const go = (next: Mode) => () => { setMode(next); setResetSentTo(''); setWaiting(undefined) }
@@ -137,7 +167,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
 }
 
 /** Waits for the emailed link. The password stays in memory only, to sign in once the email is confirmed. */
-function ConfirmEmail({ email, password, onSignedIn }: { email: string; password: string; onSignedIn: () => void }) {
+function ConfirmEmail({ email, password, onSignedIn }: { email: string; password: string; onSignedIn: () => Promise<void> }) {
   const { t } = useI18n()
   const [wait, setWait] = useState(60) // the server sends one email a minute
   const [sent, setSent] = useState(false)
@@ -154,7 +184,7 @@ function ConfirmEmail({ email, password, onSignedIn }: { email: string; password
     const { error } = await backend().auth.signIn.email({ email, password })
     if (error?.code === 'EMAIL_NOT_VERIFIED') throw new Say('notConfirmedYet')
     check(error)
-    onSignedIn()
+    await onSignedIn()
   })
   useNews('confirmed', () => void enter.run(new FormData())) // the link was opened in another tab
   const error = enter.error ?? resend.error

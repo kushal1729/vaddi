@@ -1,26 +1,22 @@
 'use client'
 import { MessageCircle } from 'lucide-react'
 import Link from 'next/link'
-import { use, useState } from 'react'
+import { useState } from 'react'
 import { useBook } from '@/components/book-provider'
-import { Bar, DeleteLoan, Heading, Passbook, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
+import { Bar, DeleteLoan, Heading, loanHref, Passbook, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
 import { RecordButton } from '@/components/payment'
 import { Proofs } from '@/components/proofs'
 import { Sheet } from '@/components/sheet'
 import { text, useSubmit } from '@/components/use-submit'
 import { Say, useI18n } from '@/i18n'
-import { backend, linkFunding } from '@/lib/backend'
+import { backend } from '@/lib/backend'
 import type { LentLoan } from '@/lib/book'
+import { sure } from '@/lib/changes'
 import { formatPaise, parseRupees, plainAmount } from '@/lib/money'
+import { tidyName } from '@/lib/names'
+import { fullPhone } from '@/lib/place'
 
-/** wa.me needs the country code; a bare ten-digit number is Indian. */
-const whatsappNumber = (phone: string) => {
-  const digits = phone.replace(/\D/g, '').replace(/^0+/, '')
-  return digits.length === 10 ? `91${digits}` : digits
-}
-
-export default function LentLoanPage({ params }: PageProps<'/lent/[id]'>) {
-  const { id } = use(params)
+export function LentLoanPage({ id }: { id: string }) {
   const { t, day } = useI18n()
   const { lentLine } = useLoanLine()
   const loan = useBook().book.lent.find((l) => l.id === id)
@@ -34,16 +30,16 @@ export default function LentLoanPage({ params }: PageProps<'/lent/[id]'>) {
     <div data-side="lent" className="grid gap-8">
       <Heading
         back={{ href: '/lent', label: t('lent') }}
-        portrait={<Portrait side="lent" name={borrower.name} large />}
+        portrait={<Portrait side="lent" name={borrower.name} photo={borrower.photo} large />}
         title={borrower.name}
         detail={(
           <>
             <p>{lentLine(loan)}</p>
-            {borrower.phone && <a className="link" href={`tel:${borrower.phone}`}>{borrower.phone}</a>}
+            {borrower.phone && <a className="link" href={`tel:+${fullPhone(borrower.phone)}`}>{borrower.phone}</a>}
           </>
         )}
       >
-        {reminder && <a className="button quiet" target="_blank" rel="noreferrer" href={`https://wa.me/${whatsappNumber(borrower.phone!)}?text=${encodeURIComponent(reminder)}`}><MessageCircle aria-hidden size={18} />{t('remind')}</a>}
+        {reminder && <a className="button quiet" target="_blank" rel="noreferrer" href={`https://wa.me/${fullPhone(borrower.phone!)}?text=${encodeURIComponent(reminder)}`}><MessageCircle aria-hidden size={18} />{t('remind')}</a>}
         {!loan.settled && <RecordButton main side="lent" loan={loan} name={borrower.name} />}
       </Heading>
       <dl className="panel grid gap-x-4 gap-y-6 @xs:grid-cols-2 @max-[44rem]:*:first:col-span-full @max-[44rem]:*:nth-2:col-span-full @3xl:grid-cols-[1.4fr_1fr_1fr_1fr] @3xl:gap-x-6">
@@ -78,7 +74,7 @@ export default function LentLoanPage({ params }: PageProps<'/lent/[id]'>) {
 
 function Funding({ loan }: { loan: LentLoan }) {
   const { t } = useI18n()
-  const { book, refresh } = useBook()
+  const { book, record, refresh } = useBook()
   const [open, setOpen] = useState(false)
   const own = Math.max(loan.stillOut - loan.sources.reduce((sum, s) => sum + s.inUse, 0), 0)
   const unlinked = loan.principal_paise - loan.sources.reduce((sum, s) => sum + s.amount_paise, 0)
@@ -90,12 +86,10 @@ function Funding({ loan }: { loan: LentLoan }) {
     const amount = typed ? parseRupees(typed) : most
     if (!amount) throw new Say('enterAmount')
     if (amount > most) throw new Say('tooMuchFromBank', { amount: formatPaise(most) })
-    await linkFunding(loan.id, bank.id, amount)
-    await refresh()
+    await record(t('saved'), { table: 'funding_links', rows: [{ loan_id: loan.id, bank_loan_id: bank.id, amount_paise: amount }] })
   })
   const unlink = useSubmit(async (form) => {
-    const { error } = await backend().from('funding_links').delete().match({ loan_id: loan.id, bank_loan_id: text(form, 'bank') })
-    if (error) throw new Error(error.message)
+    await sure(backend().from('funding_links').delete().match({ loan_id: loan.id, bank_loan_id: text(form, 'bank') }))
     await refresh()
   })
   return (
@@ -106,7 +100,7 @@ function Funding({ loan }: { loan: LentLoan }) {
           <ul className="divide-y divide-line">
             {loan.sources.map((source) => (
               <li key={source.bank_loan_id} className="grid grid-cols-[1fr_auto] gap-x-4 py-3 first:pt-0">
-                <Link href={`/owe/${source.bank_loan_id}`} className="link truncate font-semibold">{source.bank.bank_name}</Link>
+                <Link href={loanHref('owe', source.bank_loan_id)} className="link truncate font-semibold">{source.bank.bank_name}</Link>
                 <span className="amount">{formatPaise(source.inUse)}</span>
                 <span className="text-sm text-ink-soft">{t('costsYou', { amount: formatPaise(source.cost) })}</span>
                 <form onSubmit={unlink.onSubmit} className="text-right"><input type="hidden" name="bank" value={source.bank_loan_id} /><button className="link text-sm text-ink-soft" disabled={unlink.busy}>{t('unlink')}</button></form>
@@ -140,10 +134,9 @@ function EditBorrower({ loan }: { loan: LentLoan }) {
   const { refresh } = useBook()
   const [open, setOpen] = useState(false)
   const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const name = text(form, 'name')
+    const name = tidyName(text(form, 'name'))
     if (!name) throw new Say('enterName')
-    const { error } = await backend().from('borrowers').update({ name, phone: text(form, 'phone') || null }).eq('id', loan.borrower_id)
-    if (error) throw new Error(error.message)
+    await sure(backend().from('borrowers').update({ name, phone: text(form, 'phone') || null }).eq('id', loan.borrower_id))
     await refresh()
     setOpen(false)
   })

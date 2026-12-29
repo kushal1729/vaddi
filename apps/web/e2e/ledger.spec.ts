@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { account, choose, cleanUp, created, emailedLink, figure, fitsTheScreen, language, lendAndCollect, mail, menu, monthsAgo, password, place, query, sheet, signIn } from './helpers'
+import { account, choose, cleanUp, created, emailedLink, figure, fitsTheScreen, language, lendAndCollect, mail, go, menu, monthsAgo, openBook, password, query, settings, sheet, signIn } from './helpers'
 
 test.afterAll(cleanUp)
 
@@ -32,8 +32,11 @@ test('sign up, confirm the email, and choose a language', async ({ page, context
   await inbox.goto(link)
   // Both tabs open the book: the one that waited, and the one the link opened.
   await expect(inbox.getByText('Your email is confirmed.')).toBeVisible()
-  await expect(inbox.getByText('Add the money you have lent.')).toBeVisible()
   await expect(inbox).toHaveURL('/')
+  await inbox.screenshot({ path: info.outputPath('first-run.png'), fullPage: true })
+  await openBook(inbox)
+  await expect(inbox.getByText('Add the money you have lent.')).toBeVisible()
+  await openBook(page)
   await expect(page.getByText('Add the money you have lent.')).toBeVisible()
   await inbox.close()
 
@@ -109,14 +112,16 @@ test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser
     await route.abort() // it was stored, but the browser never hears so
   })
   await page.getByRole('button', { name: 'Save payment' }).click()
-  await expect(page.getByText('That did not save. Try again.')).toBeVisible()
-  await page.unroute('**/ledger_entries*')
-  await page.getByRole('button', { name: 'Save payment' }).click()
   await expect(sheet(page)).toBeHidden()
-  await expect(page.getByText('₹10,000 from రవి Kumar saved')).toBeVisible()
-  await expect(toCollect).toContainText('All done for this month')
+  await expect(page.getByText('Saved on this device.')).toBeVisible()
+  await expect(toCollect).toContainText('All done for this month') // it counts at once
+  await expect(page.getByText('Waiting to be sent: 1')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('waiting.png'), fullPage: true })
+  await page.unroute('**/ledger_entries*')
+  await page.getByRole('button', { name: 'Send now' }).click()
+  await expect(page.getByText('Waiting to be sent')).toBeHidden()
 
-  await place(page, '/history').click()
+  await go(page, '/history')
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3) // two loans and one payment, saved once
   await expect(page.getByText('+₹10,000')).toBeVisible()
   await page.getByRole('navigation', { name: 'Show' }).getByRole('link', { name: 'Borrowing' }).click()
@@ -239,53 +244,77 @@ test('a forgotten password can be reset', async ({ page }) => {
 
 test('settings: name, language, theme, text size and download', async ({ page }, info) => {
   const email = account('settings')
-  const borrower = `Settings ${randomUUID()}`
+  const borrower = 'Settings Person'
   await signIn(page, email)
   await lendAndCollect(page, borrower)
-  await place(page, '/settings').click()
+  await settings(page, 'profile')
   await expect(page.getByLabel('Email')).toHaveValue(email)
   await page.getByLabel('Your name').fill('Lakshmi Devi')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Your name')).toHaveValue('Lakshmi Devi')
+
+  // A lender anywhere: the currency follows the country, and so does the way large numbers are written.
+  await settings(page, 'business')
+  await page.getByLabel('Business name (optional)').fill('Lakshmi Finance')
+  await page.getByLabel('Where do you lend?').selectOption('US')
+  await choose(page, 'half')
+  await expect(page.getByText('Up to 15 days cost half a month, more cost a full month')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('settings-business.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await go(page, '/lent')
+  await expect(page.getByText('$100,000', { exact: true }).first()).toBeVisible()
+  await settings(page, 'business')
+  await page.getByLabel('Where do you lend?').selectOption('IN')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
 
   // The look is kept, applies before the page draws, and every page still fits at the largest size.
+  await settings(page, 'display')
   await choose(page, 'dark')
   await choose(page, 'larger')
   await page.reload({ waitUntil: 'commit' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(11, 15, 32)')
   await expect(page.locator('html')).toHaveCSS('font-size', '20px')
-  await expect(page.getByLabel('Your name')).toHaveValue('Lakshmi Devi')
   for (const code of ['te', 'hi', 'en']) {
     await choose(page, code)
     await expect(page.locator('html')).toHaveAttribute('lang', code)
     await page.screenshot({ path: info.outputPath(`settings-${code}.png`), fullPage: true })
     await fitsTheScreen(page)
   }
-  for (const href of ['/', '/lent', '/owe', '/ahead', '/ask', '/history']) {
-    await place(page, href).click()
+  for (const part of ['profile', 'business', 'alerts', 'assistant', 'security', 'data', 'help'] as const) {
+    await settings(page, part)
+    await page.screenshot({ path: info.outputPath(`settings-${part}.png`), fullPage: true })
+    await fitsTheScreen(page)
+  }
+  for (const href of ['/', '/lent', '/owe', '/people', '/collect', '/calendar', '/ahead', '/reports', '/calculator', '/ask', '/history']) {
+    await go(page, href)
     await expect(page).toHaveURL(href)
     await fitsTheScreen(page)
   }
   const saved = page.waitForEvent('download')
+  await settings(page, 'data')
   await page.getByRole('button', { name: 'Download records' }).click()
   const file = await saved
   expect(file.suggestedFilename()).toMatch(/^vaddi-\d{4}-\d\d-\d\d\.csv$/)
   const csv = readFileSync(await file.path(), 'utf8')
   expect(csv).toContain(`"${borrower}","Lending","Vaddi received","4000.00","",""`)
-  expect(csv).toContain(`"${borrower}","Lending","Loan given","","100000.00","₹1,00,000 at ₹2 vaddi`)
+  expect(csv).toContain(`"${borrower}","Lending","Loan given","","100000.00","Loan 1: ₹1,00,000 at ₹2 vaddi`)
 })
 
 test('settings: change the password, then delete the account', async ({ page, browser }, info) => {
   const email = account('leaving')
-  const borrower = `Leaving ${randomUUID()}`
+  const borrower = `Leaving ${randomUUID().replace(/[^a-f]/g, '')}`
   await signIn(page, email)
   await lendAndCollect(page, borrower)
 
   // Changing the password signs out the other device.
   const other = await (await browser.newContext()).newPage()
   await signIn(other, email)
-  await place(page, '/settings').click()
+  await settings(page, 'security')
   await page.getByRole('button', { name: 'Change password' }).click()
   await sheet(page).getByLabel('Current password').fill('not-the-password')
   await sheet(page).getByLabel('New password').fill(`${password}-2`)
@@ -297,8 +326,9 @@ test('settings: change the password, then delete the account', async ({ page, br
   await other.reload()
   await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 
-  const rows = () => query(`select count(*) as n from public.borrowers where name = '${borrower}'`)
+  const rows = () => query(`select count(*) as n from public.borrowers where name = '${borrower.toLowerCase()}'`)
   expect(rows()).toMatch(/"n": "?1\b/)
+  await settings(page, 'data')
   await page.getByRole('button', { name: 'Delete my account' }).click()
   await expect(sheet(page)).toContainText('Loans: 1. Payments: 1. Proofs: 0.')
   await page.screenshot({ path: info.outputPath('delete.png') })

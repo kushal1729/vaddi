@@ -1,6 +1,5 @@
-import { buildBook, type Raw } from '@/lib/book'
+import { openBook, type Raw } from '@/lib/book'
 import { siteOf } from '@/lib/connect'
-import { today } from '@/lib/money'
 import { bearer, visitor } from '@/lib/server'
 import { jsonSchema, runTool, tools } from '@/lib/tools'
 
@@ -50,7 +49,7 @@ export async function POST(request: Request) {
       return result({ tools: tools.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: jsonSchema(tool), annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } })), ...fresh })
     case 'tools/call': {
       if (!tools.some((tool) => tool.name === params.name)) return error(200, -32602, `Unknown tool: ${params.name}`)
-      const { ok, result: found } = runTool(buildBook(raw as unknown as Raw, today()), params.name, params.arguments)
+      const { ok, result: found } = runTool(openBook(raw as unknown as Raw), params.name, params.arguments)
       return result({ content: [{ type: 'text', text: JSON.stringify(found) }], isError: !ok })
     }
     default:

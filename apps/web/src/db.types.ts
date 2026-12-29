@@ -35,6 +35,21 @@ export type Database = {
         }
         Relationships: []
       }
+      alert_days: {
+        Row: {
+          day: string
+          owner_id: string
+        }
+        Insert: {
+          day: string
+          owner_id: string
+        }
+        Update: {
+          day?: string
+          owner_id?: string
+        }
+        Relationships: []
+      }
       assistant_answers: {
         Row: {
           answer: string
@@ -169,67 +184,86 @@ export type Database = {
         }
         Relationships: []
       }
-      bank_rate_changes: {
+      borrowers: {
         Row: {
-          annual_bps: number
-          bank_loan_id: string
-          changed_on: string
           created_at: string
           id: string
+          language: string | null
+          name: string
+          notes: string | null
           owner_id: string
+          phone: string | null
+          place: string | null
         }
         Insert: {
-          annual_bps: number
-          bank_loan_id: string
-          changed_on: string
           created_at?: string
           id?: string
+          language?: string | null
+          name: string
+          notes?: string | null
           owner_id?: string
+          phone?: string | null
+          place?: string | null
         }
         Update: {
-          annual_bps?: number
-          bank_loan_id?: string
-          changed_on?: string
           created_at?: string
           id?: string
+          language?: string | null
+          name?: string
+          notes?: string | null
           owner_id?: string
+          phone?: string | null
+          place?: string | null
+        }
+        Relationships: []
+      }
+      closings: {
+        Row: {
+          bank_loan_id: string | null
+          closed_on: string
+          created_at: string
+          id: string
+          loan_id: string | null
+          note: string | null
+          owner_id: string
+          reason: string
+        }
+        Insert: {
+          bank_loan_id?: string | null
+          closed_on: string
+          created_at?: string
+          id?: string
+          loan_id?: string | null
+          note?: string | null
+          owner_id?: string
+          reason: string
+        }
+        Update: {
+          bank_loan_id?: string | null
+          closed_on?: string
+          created_at?: string
+          id?: string
+          loan_id?: string | null
+          note?: string | null
+          owner_id?: string
+          reason?: string
         }
         Relationships: [
           {
-            foreignKeyName: "bank_rate_changes_bank_loan_id_owner_id_fkey"
+            foreignKeyName: "closings_bank_loan_id_owner_id_fkey"
             columns: ["bank_loan_id", "owner_id"]
             isOneToOne: false
             referencedRelation: "bank_loans"
             referencedColumns: ["id", "owner_id"]
           },
+          {
+            foreignKeyName: "closings_loan_id_owner_id_fkey"
+            columns: ["loan_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id", "owner_id"]
+          },
         ]
-      }
-      borrowers: {
-        Row: {
-          created_at: string
-          id: string
-          name: string
-          notes: string | null
-          owner_id: string
-          phone: string | null
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          name: string
-          notes?: string | null
-          owner_id?: string
-          phone?: string | null
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          name?: string
-          notes?: string | null
-          owner_id?: string
-          phone?: string | null
-        }
-        Relationships: []
       }
       connections: {
         Row: {
@@ -270,6 +304,33 @@ export type Database = {
           redeemed?: boolean
           redirect_uri?: string
           secret_hash?: string
+        }
+        Relationships: []
+      }
+      consents: {
+        Row: {
+          created_at: string
+          given: boolean
+          id: number
+          owner_id: string
+          topic: string
+          version: string
+        }
+        Insert: {
+          created_at?: string
+          given: boolean
+          id?: never
+          owner_id?: string
+          topic: string
+          version: string
+        }
+        Update: {
+          created_at?: string
+          given?: boolean
+          id?: never
+          owner_id?: string
+          topic?: string
+          version?: string
         }
         Relationships: []
       }
@@ -327,6 +388,68 @@ export type Database = {
           },
         ]
       }
+      feedback: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          message: string
+          owner_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          message: string
+          owner_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          message?: string
+          owner_id?: string
+        }
+        Relationships: []
+      }
+      follow_ups: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          loan_id: string
+          note: string | null
+          owner_id: string
+          promised_on: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          loan_id: string
+          note?: string | null
+          owner_id?: string
+          promised_on?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          loan_id?: string
+          note?: string | null
+          owner_id?: string
+          promised_on?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "follow_ups_loan_id_owner_id_fkey"
+            columns: ["loan_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
       funding_links: {
         Row: {
           amount_paise: number
@@ -372,6 +495,7 @@ export type Database = {
           is_emi: boolean
           kind: string
           loan_id: string | null
+          mode: string | null
           note: string | null
           owner_id: string
           paid_on: string
@@ -385,6 +509,7 @@ export type Database = {
           is_emi?: boolean
           kind: string
           loan_id?: string | null
+          mode?: string | null
           note?: string | null
           owner_id?: string
           paid_on: string
@@ -398,6 +523,7 @@ export type Database = {
           is_emi?: boolean
           kind?: string
           loan_id?: string | null
+          mode?: string | null
           note?: string | null
           owner_id?: string
           paid_on?: string
@@ -456,15 +582,62 @@ export type Database = {
           },
         ]
       }
+      lender_profiles: {
+        Row: {
+          address: string | null
+          broken_month: string
+          business: string | null
+          country: string
+          licence_no: string | null
+          licence_until: string | null
+          most_vaddi: number | null
+          owner_id: string
+          phone: string | null
+          time_zone: string
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          broken_month?: string
+          business?: string | null
+          country?: string
+          licence_no?: string | null
+          licence_until?: string | null
+          most_vaddi?: number | null
+          owner_id?: string
+          phone?: string | null
+          time_zone?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          broken_month?: string
+          business?: string | null
+          country?: string
+          licence_no?: string | null
+          licence_until?: string | null
+          most_vaddi?: number | null
+          owner_id?: string
+          phone?: string | null
+          time_zone?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       loans: {
         Row: {
           annual_bps: number
           borrower_id: string
           compounding: string
           created_at: string
+          ends_on: string | null
+          guarantor: string | null
           id: string
+          note_until: string | null
           notes: string | null
+          number: number
           owner_id: string
+          pledged: string | null
           principal_paise: number
           start_date: string
         }
@@ -473,9 +646,14 @@ export type Database = {
           borrower_id: string
           compounding?: string
           created_at?: string
+          ends_on?: string | null
+          guarantor?: string | null
           id?: string
+          note_until?: string | null
           notes?: string | null
+          number?: number
           owner_id?: string
+          pledged?: string | null
           principal_paise: number
           start_date: string
         }
@@ -484,15 +662,52 @@ export type Database = {
           borrower_id?: string
           compounding?: string
           created_at?: string
+          ends_on?: string | null
+          guarantor?: string | null
           id?: string
+          note_until?: string | null
           notes?: string | null
+          number?: number
           owner_id?: string
+          pledged?: string | null
           principal_paise?: number
           start_date?: string
         }
         Relationships: [
           {
             foreignKeyName: "loans_borrower_id_owner_id_fkey"
+            columns: ["borrower_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "borrowers"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      photos: {
+        Row: {
+          borrower_id: string | null
+          content: string
+          created_at: string
+          id: string
+          owner_id: string
+        }
+        Insert: {
+          borrower_id?: string | null
+          content: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+        }
+        Update: {
+          borrower_id?: string | null
+          content?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photos_borrower_id_owner_id_fkey"
             columns: ["borrower_id", "owner_id"]
             isOneToOne: false
             referencedRelation: "borrowers"
@@ -518,6 +733,81 @@ export type Database = {
         }
         Relationships: []
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          language: string
+          owner_id: string
+          p256dh: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          language: string
+          owner_id: string
+          p256dh: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          language?: string
+          owner_id?: string
+          p256dh?: string
+        }
+        Relationships: []
+      }
+      rate_changes: {
+        Row: {
+          annual_bps: number
+          bank_loan_id: string | null
+          changed_on: string
+          created_at: string
+          id: string
+          loan_id: string | null
+          owner_id: string
+        }
+        Insert: {
+          annual_bps: number
+          bank_loan_id?: string | null
+          changed_on: string
+          created_at?: string
+          id?: string
+          loan_id?: string | null
+          owner_id?: string
+        }
+        Update: {
+          annual_bps?: number
+          bank_loan_id?: string | null
+          changed_on?: string
+          created_at?: string
+          id?: string
+          loan_id?: string | null
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_rate_changes_bank_loan_id_owner_id_fkey"
+            columns: ["bank_loan_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "bank_loans"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "rate_changes_loan_id_owner_id_fkey"
+            columns: ["loan_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
     }
     Views: {
       active_ledger_entries: {
@@ -529,6 +819,7 @@ export type Database = {
           is_emi: boolean | null
           kind: string | null
           loan_id: string | null
+          mode: string | null
           note: string | null
           owner_id: string | null
           paid_on: string | null
@@ -542,6 +833,7 @@ export type Database = {
           is_emi?: boolean | null
           kind?: string | null
           loan_id?: string | null
+          mode?: string | null
           note?: string | null
           owner_id?: string | null
           paid_on?: string | null
@@ -555,6 +847,7 @@ export type Database = {
           is_emi?: boolean | null
           kind?: string | null
           loan_id?: string | null
+          mode?: string | null
           note?: string | null
           owner_id?: string | null
           paid_on?: string | null
@@ -579,6 +872,7 @@ export type Database = {
       }
     }
     Functions: {
+      agreed_by: { Args: { who: string }; Returns: Json }
       allow_connection: {
         Args: {
           app: string
@@ -588,6 +882,13 @@ export type Database = {
         }
         Returns: string
       }
+      book_of: { Args: { who: string }; Returns: Json }
+      erase_person: {
+        Args: { shown_as: string; who: string }
+        Returns: undefined
+      }
+      latest_day: { Args: never; Returns: string }
+      my_book: { Args: never; Returns: Json }
       redeem_code: {
         Args: {
           client_id: string
@@ -596,6 +897,15 @@ export type Database = {
           verifier: string
         }
         Returns: string
+      }
+      save_push: {
+        Args: {
+          auth: string
+          endpoint: string
+          language: string
+          p256dh: string
+        }
+        Returns: undefined
       }
       shared_book: { Args: { token: string }; Returns: Json }
     }

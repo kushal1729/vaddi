@@ -2,7 +2,7 @@
 import { BadgeCheck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Say, useI18n, type Key } from '@/i18n'
-import { en } from '@/i18n/en'
+import { all } from '@/i18n/all'
 import { backend } from '@/lib/backend'
 import { isProvider, providers, type Provider, type ProviderId } from '@/lib/providers'
 import { useSubmit } from './use-submit'
@@ -26,13 +26,16 @@ export function useAccess() {
   return { access, reload }
 }
 
-/** Calls one of the app's own AI routes as the signed-in user. */
-export async function callAi(path: string, init: RequestInit) {
+/** Calls the app's own server as the signed-in user. */
+export async function callServer(path: string, init: RequestInit) {
   const { data } = await backend().auth.getSession()
-  const answer = await fetch(path, { ...init, headers: { ...init.headers, authorization: `Bearer ${data?.session?.access_token}` } }).catch(() => { throw new Say('offline') })
+  return fetch(path, { ...init, headers: { ...init.headers, authorization: `Bearer ${data?.session?.access_token}` } }).catch(() => { throw new Say('offline') })
+}
+export async function callAi(path: string, init: RequestInit) {
+  const answer = await callServer(path, init)
   const body = await answer.json().catch(() => ({}))
   if (answer.ok) return body
-  throw new Say(typeof body.code === 'string' && body.code.startsWith('ai') && Object.hasOwn(en, body.code) ? (body.code as Key) : 'aiFailed')
+  throw new Say(typeof body.code === 'string' && body.code.startsWith('ai') && Object.hasOwn(all.en, body.code) ? (body.code as Key) : 'aiFailed')
 }
 
 export function Pro({ access, reload }: { access: Access; reload: () => Promise<void> }) {

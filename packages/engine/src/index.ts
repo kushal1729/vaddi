@@ -135,7 +135,7 @@ export function addMonths(date: string, months: number): string {
 }
 
 /** How many monthly due dates have passed, counting today. */
-function dueCount(firstDue: string, asOf: string): number {
+export function dueCount(firstDue: string, asOf: string): number {
   if (asOf < firstDue) return 0
   const months = (Number(asOf.slice(0, 4)) - Number(firstDue.slice(0, 4))) * 12 + Number(asOf.slice(5, 7)) - Number(firstDue.slice(5, 7))
   return addMonths(firstDue, months) <= asOf ? months + 1 : months
@@ -146,6 +146,18 @@ export function splitPayment(interestDue: number, amount: number): { interest: n
   whole('payment', amount, 1)
   const interest = Math.min(amount, Math.max(interestDue, 0))
   return { interest, principal: amount - interest }
+}
+
+/** What a month that has begun but not ended costs: its days, half or all of it, or all of it. */
+export type BrokenMonth = 'days' | 'half' | 'full'
+/** What closes a loan on a day. The ledger counts by the day; this adds what the lender's custom charges on top. */
+export function settlement(terms: LoanTerms, payments: Payment[], asOf: string, broken: BrokenMonth = 'days'): { principal: number; interest: number } {
+  const status = loanStatus(terms, payments, asOf)
+  const principal = Math.max(status.principalDue, 0)
+  const days = broken === 'days' ? 0 : (dayNumber(asOf) - dayNumber(terms.startDate)) % 30
+  const charged = days === 0 ? 0 : broken === 'half' && days <= 15 ? 15 : 30
+  const extra = charged ? toPaise(accrue(principal, rateOn(terms, asOf), charged - days)) : 0
+  return { principal, interest: Math.max(status.interestDue + extra, 0) }
 }
 
 export type Dues = {

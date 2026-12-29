@@ -42,9 +42,13 @@ export function readRequest(query: URLSearchParams) {
   return { app, clientId: get('client_id'), redirect, state: query.get('state'), challenge: get('code_challenge'), local: redirect.startsWith('http:') }
 }
 
-/** The address people reach this server at, also behind a proxy. */
+/**
+ * This site's own address, for links an AI app will trust. A visitor can put anything in the host headers, so they
+ * are believed only on this computer. Online, SITE_URL must say it.
+ */
 export function siteOf(request: Request) {
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? new URL(request.url).host
-  const local = onThisComputer.includes(new URL(`http://${host}`).hostname)
-  return `${local ? 'http' : 'https'}://${host}`
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, '')
+  if (process.env.AMPLIFY_DEPLOYMENT_ID) throw new Error('Set SITE_URL to this site’s address')
+  const host = request.headers.get('host') ?? ''
+  return URL.canParse(`http://${host}`) && onThisComputer.includes(new URL(`http://${host}`).hostname) ? `http://${host}` : 'http://localhost:3000'
 }

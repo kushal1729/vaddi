@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n'
 import type { HistoryItem } from '@/lib/book'
 import { toCsv } from '@/lib/csv'
 import { formatPaise } from '@/lib/money'
+import { saveFile } from '@/lib/save-file'
 import { useBook } from './book-provider'
 import { useEntryName, useLoanLine } from './parts'
 
@@ -22,10 +23,7 @@ export function DownloadRecords({ items }: { items: HistoryItem[] }) {
       const notes = [item.what === 'loan' && loanLines.get(item.loanId), item.note, gone && t('reversed', { reason: item.reversed! }), gone && formatPaise(item.amount)]
       return [item.date, item.name, t(item.side), nameOf(item.side, item.what), !gone && item.cashIn ? rupees : '', !gone && !item.cashIn ? rupees : '', notes.filter(Boolean).join(', ')]
     })
-    const url = URL.createObjectURL(new Blob([toCsv([[t('date'), t('name'), t('sideColumn'), t('details'), t('inColumn'), t('outColumn'), t('note')], ...rows])], { type: 'text/csv' }))
-    const link = Object.assign(document.createElement('a'), { href: url, download: `vaddi-${book.today}.csv` })
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000) // some browsers read the file only after the click returns
+    saveFile(new Blob([toCsv([[t('date'), t('name'), t('sideColumn'), t('details'), t('inColumn'), t('outColumn'), t('note')], ...rows])], { type: 'text/csv' }), `vaddi-${book.today}.csv`)
   }
   return <button type="button" className="button quiet" onClick={save}><Download aria-hidden size={18} />{t('downloadRecords')}</button>
 }

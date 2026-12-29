@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { useI18n } from '@/i18n'
 import type { BankLoan, LentLoan } from '@/lib/book'
 import { useBookState } from './book-provider'
-import { Portrait, StatusChip, type Side } from './parts'
+import { Portrait, StatusChip, useLoanLine, type Side } from './parts'
 import { PaymentSheet } from './payment'
 import { Sheet } from './sheet'
 
@@ -25,21 +25,22 @@ function Choice({ icon: Icon, title, hint }: { icon: LucideIcon; title: string; 
 export function NewEntry({ label }: { label?: boolean }) {
   const { t } = useI18n()
   const { book } = useBookState()
+  const { lentLine, bankLine } = useLoanLine()
   const [step, setStep] = useState<'menu' | 'pick' | { side: Side; loan: LentLoan | BankLoan }>()
   const close = () => setStep(undefined)
-  const pick = (side: Side, title: string, loans: { loan: LentLoan | BankLoan; name: string }[]): ReactNode => loans.length > 0 && (
+  const pick = (side: Side, title: string, loans: { loan: LentLoan | BankLoan; name: string; photo?: string }[]): ReactNode => loans.length > 0 && (
     <section data-side={side} className="grid gap-2">
       <h3 className="font-semibold text-side">{title}</h3>
-      {loans.map(({ loan, name }) => (
+      {loans.map(({ loan, name, photo }) => (
         <button key={loan.id} className={row} onClick={() => setStep({ side, loan })}>
-          <Portrait side={side} name={name} />
-          <span className="min-w-0 grow truncate font-semibold">{name}</span>
+          <Portrait side={side} name={name} photo={photo} />
+          <span className="min-w-0 grow"><span className="block truncate font-semibold">{name}</span><span className="block truncate text-sm text-ink-soft">{'number' in loan ? lentLine(loan) : bankLine(loan)}</span></span>
           <StatusChip loan={loan} />
         </button>
       ))}
     </section>
   )
-  const lent = book?.lent.filter((l) => !l.settled).map((loan) => ({ loan, name: loan.borrower.name })) ?? []
+  const lent = book?.lent.filter((l) => !l.settled).map((loan) => ({ loan, name: loan.borrower.name, photo: loan.borrower.photo })) ?? []
   const bank = book?.bank.filter((b) => !b.settled).map((loan) => ({ loan, name: loan.bank_name })) ?? []
   return (
     <>

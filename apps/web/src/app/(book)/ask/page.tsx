@@ -71,7 +71,7 @@ export default function Ask() {
           <Pro access={access} reload={reload} />
           <div className="grid justify-items-start gap-3 border-t border-line pt-5">
             <div><h3 className="font-semibold">{t('ownKey')}</h3><p className="hint mt-1">{t('ownKeyHint')}</p></div>
-            <Link href="/settings#assistant" className="button quiet">{t('settings')}</Link>
+            <Link href="/settings?part=assistant" className="button quiet">{t('settings')}</Link>
           </div>
         </section>
       ) : (

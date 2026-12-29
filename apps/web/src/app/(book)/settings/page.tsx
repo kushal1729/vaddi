@@ -1,16 +1,26 @@
 'use client'
-import { LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Bell, ChevronRight, Database, Landmark, Languages, LifeBuoy, LockKeyhole, LogOut, MessageCircleQuestionMark, Monitor, Moon, Sun, UserRound, type LucideIcon } from 'lucide-react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { useState, type ReactNode } from 'react'
+import { callServer } from '@/components/ai-access'
+import { AssistantSettings, ConnectionSettings } from '@/components/ai-settings'
+import { AlertSettings } from '@/components/alert-settings'
+import { AppLockSettings } from '@/components/app-lock'
 import { useBook } from '@/components/book-provider'
 import { DownloadRecords } from '@/components/download-records'
-import { AssistantSettings, ConnectionSettings } from '@/components/ai-settings'
 import { check } from '@/components/gate'
+import { Help } from '@/components/help'
+import { LenderSettings } from '@/components/lender-settings'
 import { Choices, Heading } from '@/components/parts'
 import { Sheet } from '@/components/sheet'
+import { LeaveWaiting } from '@/components/shell'
+import { useSignOut } from '@/components/sync-notice'
 import { text, useSubmit } from '@/components/use-submit'
 import { language, languages, Say, useI18n, type Key, type Lang } from '@/i18n'
-import { backend } from '@/lib/backend'
+import { backend, loadRaw } from '@/lib/backend'
 import { textSize, theme } from '@/lib/device-setting'
+import { saveFile } from '@/lib/save-file'
 
 const themes: Record<(typeof theme.options)[number], { label: Key; icon: LucideIcon }> = {
   system: { label: 'themeSystem', icon: Monitor },
@@ -23,91 +33,162 @@ const sizes: Record<(typeof textSize.options)[number], { label: Key; sample: str
   larger: { label: 'sizeLarger', sample: 'text-[25px]' },
 }
 
+/** Every section of the settings, in the order of the list. */
+const sections = {
+  profile: { label: 'personalInfo', about: 'personalInfoHint', icon: UserRound, show: Profile },
+  business: { label: 'business', about: 'businessList', icon: Landmark, show: () => <Panel name="business" about="businessHint"><LenderSettings /></Panel> },
+  alerts: { label: 'alertsTitle', about: 'alertsHint', icon: Bell, show: () => <Panel name="alertsTitle" about="alertsHint"><AlertSettings /></Panel> },
+  display: { label: 'languageAndDisplay', about: 'languageAndDisplayHint', icon: Languages, show: Display },
+  assistant: {
+    label: 'assistantAndApps', about: 'assistantAndAppsHint', icon: MessageCircleQuestionMark,
+    show: () => <><Panel name="assistant" about="assistantHint"><AssistantSettings /></Panel><Panel name="connections" about="connectionsHint"><ConnectionSettings /></Panel></>,
+  },
+  security: { label: 'security', about: 'securityHint', icon: LockKeyhole, show: Security },
+  data: { label: 'yourData', about: 'yourDataList', icon: Database, show: YourData },
+  help: { label: 'help', about: 'helpHint', icon: LifeBuoy, show: () => <Panel name="help" about="helpHint"><Help /></Panel> },
+} satisfies Record<string, { label: Key; about: Key; icon: LucideIcon; show: () => ReactNode }>
+type Part = keyof typeof sections
+
+/** A list of sections beside the open one. On a phone they are two steps. */
 export default function Settings() {
-  const { t, lang } = useI18n()
-  const { signOut, notify, book } = useBook()
-  const [user, setUser] = useState<{ name?: string; email?: string }>()
-  const [open, setOpen] = useState<'password' | 'delete'>()
-  useEffect(() => { void backend().auth.getSession().then(({ data }) => setUser(data.session?.user)) }, [])
-  const chosenTheme = theme.useValue()
-  const chosenSize = textSize.useValue()
-  const profile = useSubmit(async (form) => {
-    check((await backend().auth.updateUser({ name: text(form, 'name') })).error)
-    notify(t('saved'))
-  })
-  const others = useSubmit(async () => {
-    check((await backend().auth.revokeOtherSessions()).error)
-    notify(t('othersSignedOut'))
-  })
+  const { t } = useI18n()
+  const out = useSignOut()
+  const asked = useSearchParams().get('part')
+  const part = asked && Object.hasOwn(sections, asked) ? (asked as Part) : undefined
+  const open = part ?? 'profile'
+  const Open = sections[open].show
   return (
-    <div className="grid max-w-4xl gap-6">
-      <Heading title={t('settings')}>
-        <button className="button quiet" onClick={() => signOut()}><LogOut aria-hidden size={18} />{t('signOut')}</button>
-      </Heading>
-
-      <Section name="personalInfo" about="personalInfoHint">
-        {user && (
-          <form onSubmit={profile.onSubmit} className="grid gap-5">
-            <label className="field">{t('yourName')}<input name="name" required pattern=".*\S.*" maxLength={100} autoComplete="name" defaultValue={user.name} /></label>
-            <label className="field">{t('email')}<input value={user.email} readOnly aria-describedby="email-fixed" className="bg-paper! text-ink-soft!" /><span id="email-fixed" className="hint">{t('emailFixed')}</span></label>
-            {profile.error && <p role="alert" className="error">{profile.error}</p>}
-            <button className="button justify-self-start" disabled={profile.busy}>{t('saveChanges')}</button>
-          </form>
-        )}
-      </Section>
-
-      <Section name="assistant" about="assistantHint"><AssistantSettings /></Section>
-      <Section name="connections" about="connectionsHint"><ConnectionSettings /></Section>
-
-      <Section name="language" about="languageHint">
-        <Choices name="language" legend="language" hideLegend options={language.options} value={lang} onChange={language.set} show={(code: Lang) => <span lang={code} className="optical">{languages[code]}</span>} />
-      </Section>
-
-      <Section name="display" about="displayHint">
-        <Choices name="theme" legend="theme" options={theme.options} value={chosenTheme} onChange={theme.set} show={(option) => {
-          const { label, icon: Icon } = themes[option]
-          return <><Icon aria-hidden size={22} /><span className="optical">{t(label)}</span></>
-        }} />
-        <Choices name="size" legend="textSize" options={textSize.options} value={chosenSize} onChange={textSize.set} show={(option) => (
-          <><span aria-hidden className={`grid h-7 place-items-center leading-none font-semibold ${sizes[option].sample}`}>{t('sizeSample')}</span><span className="optical">{t(sizes[option].label)}</span></>
-        )} />
-      </Section>
-
-      <Section name="security" about="securityHint">
-        <div className="flex flex-wrap gap-3">
-          <button className="button quiet" onClick={() => setOpen('password')}>{t('changePassword')}</button>
-          <form onSubmit={others.onSubmit}><button className="button quiet" disabled={others.busy}>{t('signOutOthers')}</button></form>
-        </div>
-        {others.error && <p role="alert" className="error">{others.error}</p>}
-      </Section>
-
-      <Section name="yourData" about="yourDataHint">
+    <div className="grid gap-8 @4xl:grid-cols-[18rem_1fr] @4xl:gap-10">
+      <div className={`grid content-start gap-6 ${part ? '@max-4xl:hidden' : ''}`}>
+        <Heading title={t('settings')} />
+        <nav aria-label={t('settings')} className="panel grid py-2! sm:py-2!">
+          {(Object.keys(sections) as Part[]).map((name) => {
+            const { label, about, icon: Icon } = sections[name]
+            return (
+              <Link key={name} href={`/settings?part=${name}`} aria-current={name === open ? 'page' : undefined} className="group -mx-3 flex min-h-14 items-center gap-4 rounded-control px-3 py-2.5 transition-colors hover:bg-paper @4xl:aria-[current=page]:bg-paper">
+                <Icon aria-hidden size={20} className="shrink-0 text-ink-soft" />
+                <span className="min-w-0 grow leading-snug"><span className="block font-semibold">{t(label)}</span><span className="hint block @4xl:hidden">{t(about)}</span></span>
+                <ChevronRight aria-hidden size={18} className="shrink-0 text-edge @4xl:hidden" />
+              </Link>
+            )
+          })}
+        </nav>
         <div className="grid justify-items-start gap-3">
-          <DownloadRecords items={book.history} />
-          <p className="hint">{t('downloadHint')}</p>
+          <button className="button quiet" disabled={out.busy} onClick={out.ask}><LogOut aria-hidden size={18} />{t('signOut')}</button>
+          <LeaveWaiting out={out} />
+          {out.error && <p role="alert" className="error">{out.error}</p>}
         </div>
-        <div className="grid justify-items-start gap-3 border-t border-line pt-5">
-          <button className="button quiet text-owe!" onClick={() => setOpen('delete')}>{t('deleteAccount')}</button>
-          <p className="hint">{t('deleteAccountHint')}</p>
-        </div>
-      </Section>
-
-      {open === 'password' && <ChangePassword onClose={() => setOpen(undefined)} />}
-      {open === 'delete' && user?.email && <DeleteAccount email={user.email} onClose={() => setOpen(undefined)} />}
+      </div>
+      <div className={`grid min-w-0 content-start gap-6 ${part ? '' : '@max-4xl:hidden'}`}>
+        <div className="@4xl:hidden"><Heading back={{ href: '/settings', label: t('settings') }} title={t(sections[open].label)} /></div>
+        <Open />
+      </div>
     </div>
   )
 }
 
-function Section({ name, about, children }: { name: Key; about: Key; children: ReactNode }) {
+function Panel({ name, about, children }: { name: Key; about: Key; children: ReactNode }) {
   const { t } = useI18n()
   return (
-    <section aria-labelledby={name} className="panel grid gap-x-10 gap-y-5 @2xl:grid-cols-[15rem_1fr]">
+    <section aria-labelledby={name} className="panel grid gap-5">
       <div>
         <h2 id={name} className="panel-title">{t(name)}</h2>
         <p className="hint mt-1">{t(about)}</p>
       </div>
       <div className="grid min-w-0 content-start gap-6">{children}</div>
     </section>
+  )
+}
+
+function Profile() {
+  const { t } = useI18n()
+  const { owner, renamed, notify } = useBook()
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    const name = text(form, 'name')
+    check((await backend().auth.updateUser({ name })).error)
+    renamed(name)
+    notify(t('saved'))
+  })
+  return (
+    <Panel name="personalInfo" about="personalInfoHint">
+      <form onSubmit={onSubmit} className="grid gap-5">
+        <label className="field">{t('yourName')}<input name="name" required pattern=".*\S.*" maxLength={100} autoComplete="name" defaultValue={owner.name} /></label>
+        <label className="field">{t('email')}<input value={owner.email} readOnly aria-describedby="email-fixed" className="bg-paper! text-ink-soft!" /><span id="email-fixed" className="hint">{t('emailFixed')}</span></label>
+        {error && <p role="alert" className="error">{error}</p>}
+        <button className="button justify-self-start" disabled={busy}>{t('saveChanges')}</button>
+      </form>
+    </Panel>
+  )
+}
+
+function Display() {
+  const { t, lang } = useI18n()
+  return (
+    <>
+      <Panel name="language" about="languageHint">
+        <Choices name="language" legend="language" hideLegend options={language.options} value={lang} onChange={language.set} show={(code: Lang) => <span lang={code} className="optical">{languages[code]}</span>} />
+      </Panel>
+      <Panel name="display" about="displayHint">
+        <Choices name="theme" legend="theme" options={theme.options} value={theme.useValue()} onChange={theme.set} show={(option) => {
+          const { label, icon: Icon } = themes[option]
+          return <><Icon aria-hidden size={22} /><span className="optical">{t(label)}</span></>
+        }} />
+        <Choices name="size" legend="textSize" options={textSize.options} value={textSize.useValue()} onChange={textSize.set} show={(option) => (
+          <><span aria-hidden className={`grid h-7 place-items-center leading-none font-semibold ${sizes[option].sample}`}>{t('sizeSample')}</span><span className="optical">{t(sizes[option].label)}</span></>
+        )} />
+      </Panel>
+    </>
+  )
+}
+
+function Security() {
+  const { t } = useI18n()
+  const { notify } = useBook()
+  const [open, setOpen] = useState(false)
+  const others = useSubmit(async () => {
+    check((await backend().auth.revokeOtherSessions()).error)
+    notify(t('othersSignedOut'))
+  })
+  return (
+    <>
+      <Panel name="security" about="securityHint">
+        <div className="flex flex-wrap gap-3">
+          <button className="button quiet" onClick={() => setOpen(true)}>{t('changePassword')}</button>
+          <form onSubmit={others.onSubmit}><button className="button quiet" disabled={others.busy}>{t('signOutOthers')}</button></form>
+        </div>
+        {others.error && <p role="alert" className="error">{others.error}</p>}
+      </Panel>
+      <AppLockSettings />
+      {open && <ChangePassword onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function YourData() {
+  const { t } = useI18n()
+  const { owner, book } = useBook()
+  const [open, setOpen] = useState(false)
+  const all = useSubmit(async () => {
+    const file = new Blob([JSON.stringify({ name: owner.name, email: owner.email, ...await loadRaw() }, null, 1)], { type: 'application/json' })
+    saveFile(file, `vaddi-${book.today}.json`)
+  })
+  return (
+    <Panel name="yourData" about="yourDataHint">
+      <div className="grid justify-items-start gap-3">
+        <DownloadRecords items={book.history} />
+        <p className="hint">{t('downloadHint')}</p>
+      </div>
+      <form onSubmit={all.onSubmit} className="grid justify-items-start gap-3">
+        <button className="button quiet" disabled={all.busy}>{t('downloadAll')}</button>
+        <p className="hint">{t('downloadAllHint')}</p>
+        {all.error && <p role="alert" className="error">{all.error}</p>}
+      </form>
+      <div className="grid justify-items-start gap-3 border-t border-line pt-5">
+        <button className="button quiet text-owe!" onClick={() => setOpen(true)}>{t('deleteAccount')}</button>
+        <p className="hint">{t('deleteAccountHint')}</p>
+      </div>
+      {open && <DeleteAccount email={owner.email} onClose={() => setOpen(false)} />}
+    </Panel>
   )
 }
 
@@ -143,8 +224,7 @@ function DeleteAccount({ email, onClose }: { email: string; onClose: () => void 
   const loans = [...book.lent, ...book.bank]
   const count = (of: 'lines' | 'documents') => loans.reduce((sum, loan) => sum + loan[of].length, 0)
   const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const answer = await fetch('/api/delete-account', { method: 'POST', body: JSON.stringify({ email, password: form.get('password') }) })
-      .catch(() => { throw new Say('offline') })
+    const answer = await callServer('/api/delete-account', { method: 'POST', body: JSON.stringify({ email, password: form.get('password') }) })
     const { code } = await answer.json().catch(() => ({}))
     if (code === 'INVALID_EMAIL_OR_PASSWORD') throw new Say('wrongPassword')
     if (answer.status === 429) throw new Say('tooManyTries')

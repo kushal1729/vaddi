@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addMonths, emi, emiDues, emiSchedule, interestDues, loanStatus, monthlyInterest, rateOn, splitPayment, vaddiToAnnualBps, type Payment, monthsToZero, project, vaddiToCover, vaddiToReachZero, type Position,
+  addMonths, emi, emiDues, emiSchedule, interestDues, loanStatus, monthlyInterest, rateOn, settlement, splitPayment, vaddiToAnnualBps, type Payment, monthsToZero, project, vaddiToCover, vaddiToReachZero, type Position,
 } from './index'
 
 const LAKH = 1_00_000_00 // ₹1,00,000 in paise
@@ -209,5 +209,19 @@ describe('looking ahead', () => {
 
   it('lets interest pile up on a loan repaid all at the end', () => {
     expect(project({ lent: [], vaddiDue: 0, cash: 0, debts: [{ principal: rupees(1_00_000), annualBps: 1200, interestDue: 0, emi: 0, paysInterest: false }] }, 12).at(-1)).toMatchObject({ cash: 0, owed: rupees(1_12_000) })
+  })
+})
+
+describe('settlement', () => {
+  const at = (date: string, broken?: 'days' | 'half' | 'full') => settlement(loan, [{ kind: 'interest', amount: 2_000_00, date: '2026-02-15' }], date, broken)
+  it('charges a broken month by its days, as half or as a whole month', () => {
+    // ₹2,000 a month: five days into the second month, then twenty.
+    expect([at('2026-02-20'), at('2026-02-20', 'half'), at('2026-02-20', 'full')].map((s) => s.interest)).toEqual([333_33, 1_000_00, 2_000_00])
+    expect([at('2026-03-05'), at('2026-03-05', 'half'), at('2026-03-05', 'full')].map((s) => s.interest)).toEqual([1_333_33, 2_000_00, 2_000_00])
+    expect(at('2026-02-20').principal).toBe(LAKH)
+  })
+  it('adds nothing on the day a month ends', () => {
+    expect(at('2026-03-15', 'full').interest).toBe(2_000_00)
+    expect(at('2026-02-15', 'full').interest).toBe(0)
   })
 })

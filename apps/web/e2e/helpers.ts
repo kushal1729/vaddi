@@ -35,7 +35,19 @@ export async function signIn(page: Page, email: string) {
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(place(page, '/settings')).toBeVisible()
+  await openBook(page)
+}
+/** Answers the questions that are asked once for each account. */
+export async function openBook(page: Page) {
+  const start = page.getByRole('button', { name: 'Open my book' })
+  const open = page.locator('a[href="/settings"]').filter({ visible: true }).first()
+  await expect(start.or(open)).toBeVisible()
+  if (await start.isVisible()) {
+    await page.getByLabel('Where do you lend?').selectOption('IN')
+    await page.getByRole('checkbox').check()
+    await start.click()
+  }
+  await expect(open).toBeVisible()
 }
 
 /** This day of the month, `months` ago, in India; capped at 28 so every month has it. */
@@ -46,13 +58,24 @@ export function monthsAgo(months: number) {
 
 export const figure = (page: Page, label: string) => page.locator('dl > div', { hasText: label }).locator('dd').first()
 export const menu = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name, exact: true })
-export const place = (page: Page, href: string) => page.locator(`a[href="${href}"]`).filter({ visible: true }).first()
+/** Goes to a page through the menu. On a phone most pages are behind More. */
+export async function go(page: Page, href: string) {
+  const link = page.locator(`nav a[href="${href}"]`).filter({ visible: true }).first()
+  if (!(await link.count())) await page.locator('nav > button[aria-haspopup]').click()
+  await link.click()
+}
 export const choose = (page: Page, value: string) => page.locator(`label:has(input[value="${value}"])`).click()
+/** Opens one section of the settings. On a phone the list of sections comes first. */
+export async function settings(page: Page, part: 'profile' | 'business' | 'alerts' | 'display' | 'assistant' | 'security' | 'data' | 'help') {
+  await go(page, '/settings')
+  await page.locator(`a[href="/settings?part=${part}"]`).click()
+  await expect(page).toHaveURL(new RegExp(`part=${part}$`))
+}
 /** Changes the language in settings, then returns to the overview. */
 export async function language(page: Page, code: string) {
-  await place(page, '/settings').click()
+  await settings(page, 'display')
   await choose(page, code)
-  await place(page, '/').click()
+  await go(page, '/')
 }
 export const sheet = (page: Page) => page.getByRole('dialog')
 // Compared with the device, not innerWidth: a phone zooms out to fit a page that is too wide, and innerWidth grows with it.

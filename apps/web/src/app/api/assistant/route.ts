@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { AiError } from '@/lib/ai'
 import { ask, isAnswerLanguage } from '@/lib/assistant'
 import { loadRaw } from '@/lib/backend'
-import { buildBook } from '@/lib/book'
-import { today } from '@/lib/money'
+import { openBook } from '@/lib/book'
 import { aiFor, answering, forUser } from '@/lib/server'
 
 export const maxDuration = 60
@@ -17,7 +16,7 @@ export const POST = answering(async (request) => {
     loadRaw(db),
     chatId ? db.from('assistant_answers').select('question, answer, checked').eq('chat_id', chatId).order('id', { ascending: false }).limit(3) : null,
   ])
-  const reply = await ask(ai, buildBook(raw, today()), { question: question.trim(), earlier: (before?.data ?? []).reverse(), lang })
+  const reply = await ask(ai, openBook(raw), { question: question.trim(), earlier: (before?.data ?? []).reverse(), lang })
 
   const chat_id = chatId ?? randomUUID()
   const started = chatId ? null : await db.from('assistant_chats').insert({ id: chat_id, title: question.trim() })

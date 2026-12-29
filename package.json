@@ -10,7 +10,7 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "vitest run --exclude \"apps/web/e2e/**\"",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

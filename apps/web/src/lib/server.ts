@@ -2,7 +2,7 @@ import { createClient } from '@aws-amplifygen3/backend-client-js'
 import type { Database } from '@/db.types'
 import { AiError, unseal, type Ai } from './ai'
 import type { Db } from './backend'
-import { today } from './money'
+import { today } from './place'
 import { isProvider, providers, type Provider } from './providers'
 
 const connect = (options?: { webTokenProvider: () => string }) =>
@@ -35,7 +35,7 @@ export async function aiFor(db: Db, kind: 'question' | 'voice'): Promise<Ai> {
   if (!pro.data?.approved_at) throw new AiError(kind === 'voice' && own.data ? 'aiNoVoice' : 'aiNeedsAccess', 403)
   if (!process.env.GROQ_API_KEY) throw new AiError('aiNotSetUp', 503)
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { count } = await db.from('assistant_usage').select('*', { count: 'exact', head: true }).eq('day', today()).eq('kind', kind)
+    const { count } = await db.from('assistant_usage').select('*', { count: 'exact', head: true }).eq('day', today('Asia/Kolkata')).eq('kind', kind)
     if ((count ?? 0) >= DAILY) throw new AiError('aiDailyLimit', 429)
     const { error } = await db.from('assistant_usage').insert({ kind, n: (count ?? 0) + 1 })
     if (!error) return { provider: 'groq', key: process.env.GROQ_API_KEY, signal } // otherwise another question took this number

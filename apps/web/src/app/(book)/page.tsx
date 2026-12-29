@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useBook } from '@/components/book-provider'
 import { Engraving } from '@/components/brand'
 import { MonthChart } from '@/components/charts'
-import { Bar, DueChip, Heading, HistoryList, Portrait, type Side } from '@/components/parts'
+import { Bar, DueChip, Heading, HistoryList, loanHref, Portrait, type Side } from '@/components/parts'
 import { RecordButton } from '@/components/payment'
 import { useI18n } from '@/i18n'
 import { formatPaise } from '@/lib/money'
@@ -119,10 +119,10 @@ function DuePanel({ side }: { side: Side }) {
             <ul className="divide-y divide-line">
               {items.map((item) => (
                 <li key={item.id + item.what} className="relative -mx-5 flex items-center gap-4 px-5 py-4 transition-colors hover:bg-paper sm:-mx-6 sm:px-6">
-                  <span className="@max-sm:hidden"><Portrait side={side} name={item.name} /></span>
+                  <span className="@max-sm:hidden"><Portrait side={side} name={item.name} photo={item.photo} /></span>
                   <span className="grid min-w-0 grow justify-items-start gap-1.5">
-                    <Link href={`/${side}/${item.id}`} className="max-w-full truncate font-semibold after:absolute after:inset-0">{item.name}</Link>
-                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><DueChip date={item.date} /><span className="optical text-sm leading-tight text-ink-soft">{t(item.what)}</span></span>
+                    <Link href={loanHref(side, item.id)} className="max-w-full truncate font-semibold after:absolute after:inset-0">{item.name}</Link>
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><DueChip date={item.date} /><span className="optical text-sm leading-tight text-ink-soft">{item.number ? t('numberAnd', { number: t('loanNumber', { number: item.number }), rest: t(item.what) }) : t(item.what)}</span></span>
                   </span>
                   <span className="grid shrink-0 justify-items-end gap-1.5 @md:flex @md:items-center @md:gap-4">
                     <span className="amount text-lg">{formatPaise(item.amount)}</span>

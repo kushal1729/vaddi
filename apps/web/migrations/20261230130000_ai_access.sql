@@ -53,7 +53,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   code text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 begin
-  delete from public.connections c where c.owner_id = auth.uid() and c.expires_at < now();
+  delete from public.connections c where c.owner_id = auth.uid() and (not c.redeemed or c.expires_at < now());
   insert into public.connections (owner_id, app, client_id, redirect_uri, challenge, secret_hash, expires_at)
   values (auth.uid(), app, client_id, redirect_uri, challenge, sha256(convert_to(code, 'UTF8')), now() + interval '5 minutes');
   return code;

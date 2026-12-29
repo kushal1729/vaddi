@@ -4,16 +4,21 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useRef, useState } from 'react'
 import { useBook } from '@/components/book-provider'
-import { Heading, LoanList, Stat, useLoanLine } from '@/components/parts'
+import { Heading, LoanList, loanHref, Stat, useLoanLine } from '@/components/parts'
 import { Sheet } from '@/components/sheet'
 import { text, useSubmit } from '@/components/use-submit'
 import { Say, useI18n, type Key } from '@/i18n'
-import { insertOnce } from '@/lib/backend'
-import { formatPaise, parsePercent, parseRupees, today } from '@/lib/money'
+import { formatPaise, parsePercent, parseRupees, plainAmount, today } from '@/lib/money'
+import { BankLoanPage } from './loan'
 
 const kinds: Record<string, Key> = { gold: 'gold', home: 'homeLoan', personal: 'personal', other: 'otherLoan' }
 
 export default function Owe() {
+  const id = useSearchParams().get('id')
+  return id ? <BankLoanPage key={id} id={id} /> : <BankLoans />
+}
+
+function BankLoans() {
   const { t } = useI18n()
   const { bankLine } = useLoanLine()
   const { bank, totals } = useBook().book
@@ -45,7 +50,7 @@ export default function Owe() {
 function AddBankLoan() {
   const { t, day } = useI18n()
   const router = useRouter()
-  const { refresh, notify } = useBook()
+  const { record } = useBook()
   const id = useRef(crypto.randomUUID())
   const [repayment, setRepayment] = useState('emi')
   const [start, setStart] = useState(today())
@@ -75,13 +80,11 @@ function AddBankLoan() {
       if (!emiPaise) throw new Say('enterAmount')
       if (emiPaise <= monthlyInterest(principal, rate)) throw new Say('emiTooSmall')
     }
-    await insertOnce('bank_loans', {
+    await record(t('saved'), { table: 'bank_loans', rows: [{
       id: id.current, bank_name: text(form, 'bank'), kind: text(form, 'kind'), repayment, principal_paise: principal, annual_bps: rate,
       start_date: start, first_due_on: first, ends_on: ends, emi_months: repayment === 'emi' ? months : null, emi_paise: emiPaise, notes: text(form, 'notes') || null,
-    })
-    await refresh()
-    notify(t('saved'))
-    router.replace(`/owe/${id.current}`)
+    }] })
+    router.replace(loanHref('owe', id.current))
   })
   return (
     <Sheet title={t('addOwed')} onClose={() => router.replace('/owe', { scroll: false })}>
@@ -90,7 +93,7 @@ function AddBankLoan() {
           <select name="kind">{Object.entries(kinds).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}</select>
         </label>
         <label className="field">{t('bankName')}<input name="bank" required pattern=".*\S.*" maxLength={200} /></label>
-        <label className="field money wide">{t('amountOwed')}<input name="principal" inputMode="decimal" required placeholder="1,00,000" aria-describedby="owed-hint" /><span id="owed-hint" className="hint">{t('amountOwedHint')}</span></label>
+        <label className="field money wide">{t('amountOwed')}<input name="principal" inputMode="decimal" required placeholder={plainAmount(1_00_000_00)} aria-describedby="owed-hint" /><span id="owed-hint" className="hint">{t('amountOwedHint')}</span></label>
         <label className="field">{t('asOn')}<input name="start" type="date" required value={start} max={today()} onChange={(e) => setStart(e.target.value)} /></label>
         <label className="field">{t('yearlyRate')}<input name="rate" inputMode="decimal" required placeholder="10.5" /></label>
         <label className="field">{t('howRepaid')}

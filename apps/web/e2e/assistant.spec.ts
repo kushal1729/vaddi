@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
-import { account, choose, cleanUp, fitsTheScreen, language, lendAndCollect, monthsAgo, place, query, sheet, signIn } from './helpers'
+import { account, choose, cleanUp, fitsTheScreen, go, language, lendAndCollect, monthsAgo, query, settings, sheet, signIn } from './helpers'
 
 test.afterAll(cleanUp)
 
@@ -19,7 +19,7 @@ async function listen(answer: (request: IncomingMessage, body: string, response:
 /** Owes ₹2,00,000 at 6% and has lent ₹1,00,000 at ₹2, with one payment collected. */
 async function bothSides(page: Page) {
   await lendAndCollect(page, 'Ravi')
-  await place(page, '/owe').click()
+  await go(page, '/owe')
   await page.getByRole('link', { name: 'Add a bank loan' }).click()
   await page.getByLabel('Bank or lender').fill('Gold Bank')
   await page.getByLabel('Amount you owe (₹)').fill('2,00,000')
@@ -32,11 +32,11 @@ async function bothSides(page: Page) {
 
 test('projections: when the interest difference brings the book to zero', async ({ page }, info) => {
   await signIn(page, account('ahead'))
-  await place(page, '/ahead').click()
+  await go(page, '/ahead')
   await expect(page.getByText('Add a loan first.')).toBeVisible()
-  await place(page, '/').click()
+  await go(page, '/')
   await bothSides(page)
-  await place(page, '/ahead').click()
+  await go(page, '/ahead')
   // Short by ₹1,00,000; ₹2,000 comes in and ₹1,000 goes out, so 100 months.
   const zero = page.getByRole('region', { name: 'You come to zero in' })
   await expect(zero).toContainText('100 months')
@@ -55,7 +55,7 @@ test('projections: when the interest difference brings the book to zero', async 
   await expect(page.getByText('34 months')).toBeVisible() // ₹3,000 a month kept
   await choose(page, '5')
   await language(page, 'te')
-  await place(page, '/ahead').click()
+  await go(page, '/ahead')
   await page.screenshot({ path: info.outputPath('ahead-te.png'), fullPage: true })
   await fitsTheScreen(page)
 })
@@ -77,7 +77,7 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
   })
   await signIn(page, account('ask'))
   await bothSides(page)
-  await place(page, '/ask').click()
+  await go(page, '/ask')
   await expect(page.getByText('needs an AI')).toBeVisible()
   await page.screenshot({ path: info.outputPath('ask-locked.png'), fullPage: true })
   await fitsTheScreen(page)
@@ -93,7 +93,7 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
   await expect(page.getByText('Using your Groq key ending abcd')).toBeVisible()
   expect(query(`select sealed from public.ai_keys where last4 = 'abcd'`)).not.toContain(key)
 
-  await place(page, '/ask').click()
+  await go(page, '/ask')
   await page.screenshot({ path: info.outputPath('ask-empty.png'), fullPage: true })
   await page.getByRole('button', { name: 'Speak your question' }).click()
   await expect(page.getByPlaceholder(/^Listening… [1-9]/)).toBeVisible()
@@ -132,7 +132,7 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
   await expect(page.getByText('No answer came back.')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Your question' })).toHaveValue('Anyone there?')
 
-  await place(page, '/settings').click()
+  await settings(page, 'assistant')
   await page.getByRole('button', { name: 'Remove key' }).click()
   await expect(page.getByText('Your key is removed.')).toBeVisible()
   await expect(page.getByLabel('API key')).toBeVisible()
@@ -141,13 +141,13 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
 test('ask for Pro, and get it once approved', async ({ page }, info) => {
   const email = account('pro')
   await signIn(page, email)
-  await place(page, '/ask').click()
+  await go(page, '/ask')
   await page.getByRole('button', { name: 'Request Pro' }).click()
   await expect(page.getByText(/^Requested on /)).toBeVisible()
   query(`update public.pro_requests set approved_at = now() where owner_id = (select id from auth."user" where email = '${email}')`)
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Your question' })).toBeVisible()
-  await place(page, '/settings').click()
+  await settings(page, 'assistant')
   await expect(page.getByText('Pro is on')).toBeVisible()
   await page.screenshot({ path: info.outputPath('settings-pro.png'), fullPage: true })
   await fitsTheScreen(page)
@@ -192,7 +192,7 @@ test('let an AI app read the book, then disconnect it', async ({ page, request }
   const found = await (await call('tools/call', { name: 'look_ahead', arguments: {} })).json()
   expect(JSON.parse(found.result.content[0].text).months_to_zero).toBe(100)
 
-  await page.goto('/settings')
+  await page.goto('/settings?part=assistant')
   const connected = page.getByRole('region', { name: 'Connect your AI app' }).getByRole('listitem')
   await expect(connected).toContainText(/Test App.*Last read on/)
   await connected.getByRole('button', { name: 'Disconnect' }).click()

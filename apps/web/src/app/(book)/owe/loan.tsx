@@ -1,19 +1,19 @@
 'use client'
 import Link from 'next/link'
-import { use, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useBook } from '@/components/book-provider'
-import { Bar, ConfirmDelete, DeleteLoan, Heading, Passbook, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
+import { Bar, ConfirmDelete, DeleteLoan, Heading, loanHref, Passbook, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
 import { RecordButton } from '@/components/payment'
 import { Proofs } from '@/components/proofs'
 import { Sheet } from '@/components/sheet'
 import { text, useSubmit } from '@/components/use-submit'
 import { Say, useI18n } from '@/i18n'
-import { backend, insertOnce } from '@/lib/backend'
+import { backend } from '@/lib/backend'
 import type { BankLoan } from '@/lib/book'
+import { sure } from '@/lib/changes'
 import { formatPaise, parsePercent, today } from '@/lib/money'
 
-export default function BankLoanPage({ params }: PageProps<'/owe/[id]'>) {
-  const { id } = use(params)
+export function BankLoanPage({ id }: { id: string }) {
   const { t, day } = useI18n()
   const { bankLine } = useLoanLine()
   const { book } = useBook()
@@ -59,7 +59,7 @@ export default function BankLoanPage({ params }: PageProps<'/owe/[id]'>) {
               <ul className="divide-y divide-line">
                 {uses.map((use) => (
                   <li key={use.loan_id} className="flex justify-between gap-4 py-3 first:pt-0">
-                    <Link href={`/lent/${use.loan_id}`} className="link truncate font-semibold">{book.lent.find((l) => l.id === use.loan_id)!.borrower.name}</Link>
+                    <Link href={loanHref('lent', use.loan_id)} className="link truncate font-semibold">{book.lent.find((l) => l.id === use.loan_id)!.borrower.name}</Link>
                     <span className="amount">{formatPaise(use.inUse)}</span>
                   </li>
                 ))}
@@ -81,14 +81,13 @@ export default function BankLoanPage({ params }: PageProps<'/owe/[id]'>) {
 
 function RateChanges({ loan }: { loan: BankLoan }) {
   const { t, day } = useI18n()
-  const { refresh } = useBook()
+  const { record, refresh } = useBook()
   const id = useRef(crypto.randomUUID())
   const [open, setOpen] = useState(false)
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const rate = parsePercent(text(form, 'rate'))
     if (rate === null || rate > 100000) throw new Say('enterRate')
-    await insertOnce('bank_rate_changes', { id: id.current, bank_loan_id: loan.id, annual_bps: rate, changed_on: text(form, 'from') })
-    await refresh()
+    await record(t('saved'), { table: 'rate_changes', rows: [{ id: id.current, bank_loan_id: loan.id, annual_bps: rate, changed_on: text(form, 'from') }] })
   })
   return (
     <section className="grid gap-3">
@@ -98,8 +97,7 @@ function RateChanges({ loan }: { loan: BankLoan }) {
           <div key={change.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
             <span>{line}</span>
             <ConfirmDelete label={t('delete')} ask={line} onDelete={async () => {
-              const { error } = await backend().from('bank_rate_changes').delete().eq('id', change.id)
-              if (error) throw new Error(error.message)
+              await sure(backend().from('rate_changes').delete().eq('id', change.id))
               await refresh()
             }} />
           </div>

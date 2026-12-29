@@ -3,6 +3,7 @@ import { lookAhead, vaddiRate } from './ahead'
 import type { BankLoan, Book, LedgerLine, LentLoan } from './book'
 import { calculate } from './calculator'
 import { formatPaise } from './money'
+import { setPlace } from './place'
 
 /**
  * What an AI may do with the book: read it, and have the engine work things out. Nothing here can change it.
@@ -24,6 +25,7 @@ const signed = (paise: number) => (paise < 0 ? `-${formatPaise(-paise)}` : forma
 const isDate = (text: string) => /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text)
 
 export function summary(book: Book) {
+  setPlace(book.lender) // another person's request may have run since
   const { totals: t, progress: p } = book
   return {
     today: book.today,
@@ -157,6 +159,7 @@ export const jsonSchema = ({ params, required = [] }: Tool) => ({ type: 'object'
 
 /** Checks what the AI asked for before running it. A mistake comes back as text the AI can act on. */
 export function runTool(book: Book, name: string, input: unknown): { ok: boolean; result: unknown } {
+  setPlace(book.lender) // another person's request may have run since
   const tool = tools.find((t) => t.name === name)
   const fail = (error: string) => ({ ok: false, result: { error } })
   if (!tool) return fail(`There is no tool called ${name}`)

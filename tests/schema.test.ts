@@ -22,7 +22,7 @@ beforeAll(async () => {
     create table auth."user" (id text primary key);
     create function auth.uid() returns text language sql stable as $$ select nullif(current_setting('test.uid', true), '') $$;
     grant usage on schema auth to anon, authenticated;`)
-  for (const f of readdirSync('migrations').sort()) await db.exec(readFileSync(`migrations/${f}`, 'utf8'))
+  for (const f of readdirSync('apps/web/migrations').sort()) await db.exec(readFileSync(`apps/web/migrations/${f}`, 'utf8'))
 })
 
 beforeEach(async () => {

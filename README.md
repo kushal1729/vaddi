@@ -8,7 +8,7 @@ This is a record-keeping tool. It does not offer, broker or arrange loans.
 
 ## Status
 
-Built: the interest engine and the database schema. The web app, alerts, Android app and agents are planned in [docs/plan.md](docs/plan.md).
+Built: the interest engine, the database schema and a placeholder page that runs on the local AWS Amplify stack. The app screens, alerts, Android app and agents are planned in [docs/plan.md](docs/plan.md).
 
 ## Run the tests
 
@@ -18,6 +18,15 @@ Needs Node 24 or later. The database tests run Postgres in-process, so Docker is
 npm install
 npm run typecheck
 npm test
+```
+
+## Run the app locally
+
+Needs Docker and the latest AWS CLI v2, but no AWS account.
+
+```sh
+cd apps/web
+aws amplifygen3 local run
 ```
 
 ## How interest is counted

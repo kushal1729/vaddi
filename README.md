@@ -1,0 +1,29 @@
+# Vaddi
+
+A private ledger for money you have lent and borrowed. It tracks loans given at ₹ vaddi, the bank loans that fund them, and the spread between the two.
+
+₹1 vaddi is ₹1 per ₹100 per month, or 12% a year. On ₹1,00,000 lent at ₹2 vaddi and funded by a bank loan at 10.5%, ₹2,000 comes in each month, ₹875 goes out, and ₹1,125 is yours.
+
+This is a record-keeping tool. It does not offer, broker or arrange loans.
+
+## Status
+
+Built: the interest engine and the database schema. The web app, alerts, Android app and agents are planned in [docs/plan.md](docs/plan.md).
+
+## Run the tests
+
+Needs Node 24 or later. The database tests run Postgres in-process, so Docker is not needed.
+
+```sh
+npm install
+npm run typecheck
+npm test
+```
+
+## How interest is counted
+
+- Money is whole paise. Rates are yearly basis points.
+- Every month counts as 30 days, so each full month costs the same. A broken month is charged by the day.
+- Interest is simple, or compounds yearly: unpaid interest joins the principal on each anniversary.
+- A payment is recorded as either interest or principal. Overpayment shows as credit.
+- Ledger entries are never edited. A mistake is reversed, with a reason.

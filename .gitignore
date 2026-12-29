@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.next/
+.expo/
+.amplify/
+.secrets/
+amplify.local.json
+.env*
+!.env.example
+private/

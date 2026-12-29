@@ -12,6 +12,7 @@ A lending ledger for web and Android. It answers three questions: who owes me, w
 | Access control | Row-level security, with owner-scoped foreign keys | The browser talks to the database API directly, so the database must enforce the rules |
 | Ledger | Append-only, with reversals | History cannot be quietly rewritten |
 | Interest | One shared TypeScript package | Web, Android and agents get the same answer |
+| Proofs | Files in Postgres, 4 MB each at most | One set of access rules; Amplify Gen 3 has no file storage of its own |
 | Agents | Draft only; a person confirms | A model never calculates interest or writes to the ledger |
 | Repo | npm workspaces | Add Turborepo when there are two apps to build |
 
@@ -26,19 +27,20 @@ Each phase ends with something that works and is tested.
 
 ### 2. Web app: borrowers and loans (works locally; not deployed yet)
 
-- Create the Amplify app in Mumbai with `aws amplifygen3`, and run the migration on the local stack and then on preview
-- Next.js and Tailwind; email sign-in with verification
+- Email sign-in with confirmation, resend and password reset
 - Screens: borrowers, loans, one loan's ledger, add payment, reverse payment
-- Playwright test: sign up, add a borrower, lend, record a payment, see the right balance
+- Still to do: create the Amplify app in Mumbai and run the migrations on preview
 
-**Done when** a second account cannot see the first account's data on the preview site.
+**Done when** a second account cannot see the first account's data on the preview site. The browser tests already check this locally.
 
-### 3. Bank loans and dashboard
+### 3. Bank loans, dues, proofs and languages (works locally; not deployed yet)
 
-- Bank loan screens, EMI schedule, and linking bank loans to lendings
-- Dashboard: total lent, bank debt, own capital, interest earned and collected, net spread, overdue ageing, cash due this month
+- Gold, home and other bank loans: EMI, monthly interest, or repaid at the end; rate changes
+- Links between bank loans and lendings, and what each lending keeps after the bank is paid
+- Home screen: collect and pay, late first; monthly in, out and left
+- Proof photos and PDFs; English, Telugu and Hindi
 
-**Done when** the README example shows a spread of ₹1,125 on screen.
+**Done when** the README example shows ₹1,125 on screen. The browser tests check this.
 
 ### 4. Alerts
 
@@ -68,4 +70,5 @@ Each phase ends with something that works and is tested.
 - **Amplify Gen 3 launched on 30 November 2026.** The schema is plain SQL and the engine has no AWS code, so both can move.
 - **The $0 plan pauses the backend after 7 days without use, and has no point-in-time recovery.** Move to Pro ($20 a month) before storing real records.
 - **Lending rules vary by state, and Google Play has rules on loan apps.** Check both before inviting other users.
-- **Bank rates can float.** Bank loans currently hold one fixed rate. Add rate changes in phase 3 if needed.
+- **Proof files are stored in Postgres.** Access rules and backups cover them, but they use up database space. Move them to S3 when they near the plan's limit.
+- **The Telugu and Hindi text has not been checked by a native speaker.**

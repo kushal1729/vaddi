@@ -10,8 +10,8 @@ export function parseRupees(text: string): number | null {
   return paise <= 1e15 ? paise : null
 }
 
+/** Reads "10.5" percent as 1050 basis points. */
+export const parsePercent = (text: string) => parseRupees(text.replace('%', ''))
+
 /** Today in India, as YYYY-MM-DD. */
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
-
-export const formatDate = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })

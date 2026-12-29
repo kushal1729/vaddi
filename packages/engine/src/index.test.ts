@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emi, emiSchedule, loanStatus, monthlyInterest, vaddiToAnnualBps, type Payment } from './index'
+import { addMonths, emi, emiDues, emiSchedule, interestDues, loanStatus, monthlyInterest, rateOn, splitPayment, vaddiToAnnualBps, type Payment } from './index'
 
 const LAKH = 1_00_000_00 // ₹1,00,000 in paise
 const loan = { principal: LAKH, annualBps: 2400, startDate: '2026-01-15', compounding: 'none' } as const
@@ -103,4 +103,61 @@ describe('bank EMI', () => {
     expect(rows.reduce((sum, r) => sum + r.principal, 0)).toBe(LAKH)
     expect(rows.at(-1)!.balance).toBe(0)
   })
+})
+
+describe('a floating rate', () => {
+  const bank = { principal: LAKH, annualBps: 1200, startDate: '2026-01-01', compounding: 'none', rateChanges: [{ date: '2026-03-01', annualBps: 900 }] } as const
+  const terms = { ...bank, rateChanges: [...bank.rateChanges] }
+  it('applies from its day onwards', () => {
+    expect(loanStatus(terms, [], '2026-03-01').interestDue).toBe(2_000_00)
+    expect(loanStatus(terms, [], '2026-05-01').interestDue).toBe(2_000_00 + 1_500_00)
+    expect([rateOn(terms, '2026-02-28'), rateOn(terms, '2026-03-01')]).toEqual([1200, 900])
+  })
+})
+
+describe('monthly interest dues', () => {
+  it('has nothing due before the first month ends', () => {
+    expect(interestDues(loan, [], '2026-02-14')).toEqual({ overdue: 0, since: null, next: { date: '2026-02-15', amount: 2_000_00 } })
+  })
+  it('counts a due date as due on the day itself', () => {
+    expect(interestDues(loan, [], '2026-02-15')).toEqual({ overdue: 2_000_00, since: '2026-02-15', next: { date: '2026-03-15', amount: 2_000_00 } })
+  })
+  it('adds up missed months and says since when', () => {
+    expect(interestDues(loan, [], '2026-04-20')).toMatchObject({ overdue: 6_000_00, since: '2026-02-15' })
+    const paid: Payment[] = [{ kind: 'interest', amount: 2_500_00, date: '2026-04-18' }]
+    expect(interestDues(loan, paid, '2026-04-20')).toMatchObject({ overdue: 3_500_00, since: '2026-03-15' })
+  })
+  it('takes advance interest off the next month', () => {
+    const paid: Payment[] = [{ kind: 'interest', amount: 2_500_00, date: '2026-02-16' }]
+    expect(interestDues(loan, paid, '2026-02-20')).toEqual({ overdue: 0, since: null, next: { date: '2026-03-15', amount: 1_500_00 } })
+  })
+  it('asks for nothing more once the principal is back', () => {
+    const paid: Payment[] = [{ kind: 'interest', amount: 2_000_00, date: '2026-02-15' }, { kind: 'principal', amount: LAKH, date: '2026-02-15' }]
+    expect(interestDues(loan, paid, '2026-06-01')).toEqual({ overdue: 0, since: null, next: null })
+  })
+  it('keeps the last day of short months', () => {
+    expect([addMonths('2026-01-31', 1), addMonths('2026-01-31', 2), addMonths('2026-11-30', 3)]).toEqual(['2026-02-28', '2026-03-31', '2027-02-28'])
+    expect(interestDues({ ...loan, startDate: '2026-01-31' }, [], '2026-02-28').since).toBe('2026-02-28')
+  })
+})
+
+describe('EMI dues', () => {
+  const plan = { emi: 10_000_00, months: 12, firstDue: '2026-02-05' }
+  it('counts missed instalments', () => {
+    expect(emiDues(plan, 0, LAKH, '2026-02-04')).toEqual({ overdue: 0, since: null, next: { date: '2026-02-05', amount: 10_000_00 } })
+    expect(emiDues(plan, 10_000_00, LAKH, '2026-04-05')).toEqual({ overdue: 20_000_00, since: '2026-03-05', next: { date: '2026-05-05', amount: 10_000_00 } })
+  })
+  it('never asks for more than is owed', () => {
+    expect(emiDues(plan, 0, 4_000_00, '2026-02-05')).toEqual({ overdue: 4_000_00, since: '2026-02-05', next: null })
+    expect(emiDues(plan, 10_000_00, 0, '2026-06-01')).toEqual({ overdue: 0, since: null, next: null })
+  })
+  it('stops after the last instalment', () => {
+    expect(emiDues(plan, 11 * 10_000_00, LAKH, '2028-01-01')).toMatchObject({ overdue: 10_000_00, since: '2027-01-05', next: null })
+  })
+})
+
+it('splits a payment into interest first, then principal', () => {
+  expect(splitPayment(875_00, 8_814_86)).toEqual({ interest: 875_00, principal: 7_939_86 })
+  expect(splitPayment(875_00, 500_00)).toEqual({ interest: 500_00, principal: 0 })
+  expect(splitPayment(-50, 100)).toEqual({ interest: 0, principal: 100 })
 })

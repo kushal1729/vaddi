@@ -1,20 +1,39 @@
 @import "tailwindcss";
 
-/* A khata: red cloth cover, turmeric thread, blue ink on a ruled page with a red margin. */
+/*
+ * An open account book: two facing pages. Green is money coming to you, red is money you owe.
+ * The indigo cover and turmeric stitching stay neutral so the two colours always mean the same thing.
+ */
 @theme {
-  --color-cover: #9c1230;
-  --color-cover-deep: #760b23;
-  --color-thread: #f5c33b;
-  --color-ink: #1c2a63;
-  --color-ink-soft: #55618f;
-  --color-rule: #c9d6ea;
+  --color-cover: #252b63;
+  --color-cover-deep: #181d4a;
+  --color-thread: #f3bb32;
+  --color-ink: #1b2150;
+  --color-ink-soft: #545b86;
+  --color-rule: #d3d9ea;
   --color-page: #ffffff;
-  --color-desk: #e9eef7;
-  --font-sans: var(--font-anek), system-ui, sans-serif;
+  --color-desk: #eceff7;
+  --color-lent: #0a6b4d;
+  --color-owe: #b01f33;
+  --font-sans: var(--font-telugu), var(--font-devanagari), system-ui, sans-serif;
+}
+@theme inline {
+  --color-side: var(--side);
+  --color-tint: var(--tint);
 }
 
 :root {
   color-scheme: light;
+  --side: var(--color-ink);
+  --tint: var(--color-desk);
+}
+[data-side="lent"] {
+  --side: var(--color-lent);
+  --tint: #e2f2ea;
+}
+[data-side="owe"] {
+  --side: var(--color-owe);
+  --tint: #fbe7e8;
 }
 
 @layer base {
@@ -26,28 +45,43 @@
     outline: 3px solid var(--color-ink);
     outline-offset: 2px;
   }
-  header :focus-visible {
+  .on-cover :focus-visible {
     outline-color: var(--color-thread);
+  }
+  dialog::backdrop {
+    background: rgb(24 29 74 / 0.7);
   }
 }
 
 @layer components {
   .field {
-    @apply grid gap-1 text-base font-medium;
+    @apply grid content-start gap-1 text-base font-medium;
   }
   .field :is(input, select) {
-    @apply h-11 w-full rounded-sm border border-ink-soft bg-page px-3 pt-1 text-lg font-normal;
+    @apply h-12 w-full rounded-sm border border-ink-soft bg-page px-3 pt-1 text-lg font-normal;
+  }
+  .hint {
+    @apply text-base font-normal text-ink-soft;
   }
   .button {
-    @apply inline-flex h-11 cursor-pointer items-center justify-center rounded-sm bg-ink px-5 pt-1 font-semibold text-white disabled:cursor-wait disabled:opacity-60;
+    @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-sm bg-side px-5 pt-1 text-center font-semibold text-white disabled:cursor-wait disabled:opacity-60;
   }
   .link {
     @apply cursor-pointer font-medium underline underline-offset-4;
   }
   .error {
-    @apply font-medium text-cover;
+    @apply font-medium text-owe;
   }
   .amount {
     @apply text-right whitespace-nowrap tabular-nums;
+  }
+  .sheet {
+    @apply rounded-sm bg-page p-4 sm:p-6;
+  }
+  .form-grid {
+    @apply grid gap-4 sm:grid-cols-2;
+  }
+  .form-grid > :is(h2, .wide, .error) {
+    @apply sm:col-span-2;
   }
 }

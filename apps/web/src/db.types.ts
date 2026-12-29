@@ -17,10 +17,15 @@ export type Database = {
           bank_name: string
           created_at: string
           emi_months: number | null
+          emi_paise: number | null
+          ends_on: string | null
+          first_due_on: string | null
           id: string
+          kind: string
           notes: string | null
           owner_id: string
           principal_paise: number
+          repayment: string
           start_date: string
         }
         Insert: {
@@ -28,10 +33,15 @@ export type Database = {
           bank_name: string
           created_at?: string
           emi_months?: number | null
+          emi_paise?: number | null
+          ends_on?: string | null
+          first_due_on?: string | null
           id?: string
+          kind?: string
           notes?: string | null
           owner_id?: string
           principal_paise: number
+          repayment?: string
           start_date: string
         }
         Update: {
@@ -39,13 +49,53 @@ export type Database = {
           bank_name?: string
           created_at?: string
           emi_months?: number | null
+          emi_paise?: number | null
+          ends_on?: string | null
+          first_due_on?: string | null
           id?: string
+          kind?: string
           notes?: string | null
           owner_id?: string
           principal_paise?: number
+          repayment?: string
           start_date?: string
         }
         Relationships: []
+      }
+      bank_rate_changes: {
+        Row: {
+          annual_bps: number
+          bank_loan_id: string
+          changed_on: string
+          created_at: string
+          id: string
+          owner_id: string
+        }
+        Insert: {
+          annual_bps: number
+          bank_loan_id: string
+          changed_on: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+        }
+        Update: {
+          annual_bps?: number
+          bank_loan_id?: string
+          changed_on?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_rate_changes_bank_loan_id_owner_id_fkey"
+            columns: ["bank_loan_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "bank_loans"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
       }
       borrowers: {
         Row: {
@@ -73,6 +123,60 @@ export type Database = {
           phone?: string | null
         }
         Relationships: []
+      }
+      documents: {
+        Row: {
+          bank_loan_id: string | null
+          content: string
+          created_at: string
+          file_name: string
+          id: string
+          kind: string
+          loan_id: string | null
+          mime_type: string
+          owner_id: string
+          size_bytes: number | null
+        }
+        Insert: {
+          bank_loan_id?: string | null
+          content: string
+          created_at?: string
+          file_name: string
+          id?: string
+          kind: string
+          loan_id?: string | null
+          mime_type: string
+          owner_id?: string
+          size_bytes?: number | null
+        }
+        Update: {
+          bank_loan_id?: string | null
+          content?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          kind?: string
+          loan_id?: string | null
+          mime_type?: string
+          owner_id?: string
+          size_bytes?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_bank_loan_id_owner_id_fkey"
+            columns: ["bank_loan_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "bank_loans"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "documents_loan_id_owner_id_fkey"
+            columns: ["loan_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
       }
       funding_links: {
         Row: {
@@ -116,33 +220,39 @@ export type Database = {
           bank_loan_id: string | null
           created_at: string
           id: string
+          is_emi: boolean
           kind: string
           loan_id: string | null
           note: string | null
           owner_id: string
           paid_on: string
+          payment_id: string
         }
         Insert: {
           amount_paise: number
           bank_loan_id?: string | null
           created_at?: string
           id?: string
+          is_emi?: boolean
           kind: string
           loan_id?: string | null
           note?: string | null
           owner_id?: string
           paid_on: string
+          payment_id?: string
         }
         Update: {
           amount_paise?: number
           bank_loan_id?: string | null
           created_at?: string
           id?: string
+          is_emi?: boolean
           kind?: string
           loan_id?: string | null
           note?: string | null
           owner_id?: string
           paid_on?: string
+          payment_id?: string
         }
         Relationships: [
           {
@@ -249,33 +359,39 @@ export type Database = {
           bank_loan_id: string | null
           created_at: string | null
           id: string | null
+          is_emi: boolean | null
           kind: string | null
           loan_id: string | null
           note: string | null
           owner_id: string | null
           paid_on: string | null
+          payment_id: string | null
         }
         Insert: {
           amount_paise?: number | null
           bank_loan_id?: string | null
           created_at?: string | null
           id?: string | null
+          is_emi?: boolean | null
           kind?: string | null
           loan_id?: string | null
           note?: string | null
           owner_id?: string | null
           paid_on?: string | null
+          payment_id?: string | null
         }
         Update: {
           amount_paise?: number | null
           bank_loan_id?: string | null
           created_at?: string | null
           id?: string | null
+          is_emi?: boolean | null
           kind?: string | null
           loan_id?: string | null
           note?: string | null
           owner_id?: string | null
           paid_on?: string | null
+          payment_id?: string | null
         }
         Relationships: [
           {

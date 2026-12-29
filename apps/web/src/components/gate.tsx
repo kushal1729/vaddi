@@ -1,95 +1,182 @@
 'use client'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { Say, useI18n, type Key } from '@/i18n'
 import { backend } from '@/lib/backend'
 import { Cover } from './cover'
-import { useSubmit } from './use-submit'
+import { text, useSubmit } from './use-submit'
 
-type Mode = 'sign-in' | 'sign-up' | 'forgot'
-const messages: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD: 'That email and password do not match. Check them and try again.',
-  EMAIL_NOT_VERIFIED: 'Confirm your email first. We have sent the link again, so check your inbox and spam.',
-  PASSWORD_TOO_SHORT: 'Use a password of at least 8 characters.',
-  over_request_rate_limit: 'Too many tries. Wait a minute, then try again.',
+const problems: Record<string, Key> = {
+  INVALID_EMAIL_OR_PASSWORD: 'wrongCredentials',
+  PASSWORD_TOO_SHORT: 'passwordShort',
+  INVALID_TOKEN: 'linkExpired',
+  TOKEN_EXPIRED: 'linkExpired',
+  over_request_rate_limit: 'tooManyTries',
 }
-export function check(error: { code?: string; status?: number; message: string } | null) {
+type AuthError = { code?: string; status?: number; message: string } | null
+export function check(error: AuthError) {
   if (!error) return
-  if (error.status === 0) throw new Error('Cannot reach the server. Check your connection and try again.')
-  throw new Error(messages[error.code ?? ''] ?? error.message)
+  if (error.status === 0) throw new Say('offline')
+  const known = problems[error.code ?? '']
+  throw known ? new Say(known) : new Error(error.message)
 }
 
-/** Shows the page only to a signed-in user. The database enforces access; this only picks the screen. */
-export function Gate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<'checking' | 'in' | 'out'>('checking')
+/** Tells this browser's other tabs that an email was confirmed, or that someone signed in. */
+type News = 'confirmed' | 'signed-in'
+function tell(news: News) {
+  const channel = new BroadcastChannel('vaddi')
+  channel.postMessage(news)
+  channel.close()
+}
+function useNews(news: News, act: () => void) {
+  const onNews = useEffectEvent(act)
   useEffect(() => {
-    backend().auth.getSession().then(({ data }) => setState(data?.session ? 'in' : 'out'))
-  }, [])
+    const channel = new BroadcastChannel('vaddi')
+    channel.onmessage = (event) => { if (event.data === news) onNews() }
+    return () => channel.close()
+  }, [news])
+}
 
-  if (state === 'checking') return <Cover><p role="status">Opening your ledger…</p></Cover>
-  if (state === 'out') return <Cover><SignIn onSignedIn={() => setState('in')} /></Cover>
-  return (
-    <Cover
-      action={
-        <button className="link" onClick={async () => { await backend().auth.signOut(); setState('out') }}>
-          Sign out
-        </button>
+/** Shows the book only to a signed-in user. The database enforces access; this only picks the screen. */
+export function Gate({ children }: { children: ReactNode }) {
+  const { t } = useI18n()
+  const [state, setState] = useState<'checking' | 'in' | 'out'>('checking')
+  const [arrival, setArrival] = useState<'confirmed' | 'linkExpired'>() // how an emailed link ended
+  useEffect(() => {
+    const query = new URLSearchParams(location.search)
+    void backend().auth.getSession().then(({ data }) => {
+      if (query.has('confirmed') || query.has('error')) {
+        setArrival(query.has('error') ? 'linkExpired' : 'confirmed')
+        if (!query.has('error')) tell('confirmed')
+        history.replaceState(null, '', location.pathname)
       }
-    >
+      setState(data?.session ? 'in' : 'out')
+    })
+  }, [])
+  useNews('signed-in', async () => { if ((await backend().auth.getSession()).data?.session) setState('in') })
+
+  if (state === 'checking') return <Cover><p role="status">{t('opening')}</p></Cover>
+  const notice = arrival && <p role="status" data-side={arrival === 'confirmed' ? 'lent' : 'owe'} className="rounded-sm bg-tint p-4 font-semibold text-side">{t(arrival)}</p>
+  if (state === 'out') return <Cover>{notice}<SignIn onSignedIn={() => { setState('in'); tell('signed-in') }} /></Cover>
+  return (
+    <Cover onSignOut={async () => { await backend().auth.signOut(); setArrival(undefined); setState('out') }}>
+      {notice}
       {children}
     </Cover>
   )
 }
 
+type Mode = 'sign-in' | 'sign-up' | 'forgot'
+const titles = { 'sign-in': 'signIn', 'sign-up': 'createAccount', forgot: 'sendResetLink' } as const
+
 function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<Mode>('sign-in')
-  const [sent, setSent] = useState('')
+  const [resetSentTo, setResetSentTo] = useState('')
+  const [waiting, setWaiting] = useState<{ email: string; password: string }>()
   const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const email = String(form.get('email')).trim()
+    const email = text(form, 'email')
     const password = String(form.get('password'))
     const auth = backend().auth
     if (mode === 'forgot') {
       check((await auth.requestPasswordReset({ email, redirectTo: `${location.origin}/reset-password` })).error)
-      setSent(`If ${email} has an account, a link to set a new password is on its way.`)
+      setResetSentTo(email)
     } else if (mode === 'sign-up') {
-      check((await auth.signUp.email({ email, password, name: String(form.get('name')).trim(), callbackURL: `${location.origin}/` })).error)
-      setSent(`Open the link we sent to ${email} to finish creating your account. Then sign in.`)
+      check((await auth.signUp.email({ email, password, name: text(form, 'name'), callbackURL: `${location.origin}/?confirmed=1` })).error)
+      setWaiting({ email, password })
     } else {
-      check((await auth.signIn.email({ email, password })).error)
+      const { error } = await auth.signIn.email({ email, password })
+      if (error?.code === 'EMAIL_NOT_VERIFIED') return setWaiting({ email, password })
+      check(error)
       onSignedIn()
     }
   })
-  const go = (next: Mode) => () => { setMode(next); setSent('') }
-  const title = { 'sign-in': 'Sign in', 'sign-up': 'Create account', forgot: 'Send reset link' }[mode]
+  const go = (next: Mode) => () => { setMode(next); setResetSentTo(''); setWaiting(undefined) }
 
   return (
-    <div className="grid gap-8 md:grid-cols-[1fr_22rem] md:gap-14">
-      <div className="max-w-md">
-        <h1 className="text-4xl leading-tight font-bold text-balance">Know what each person owes you today.</h1>
-        <p className="mt-4 text-lg">Write down who you lent to and at what vaddi. The interest is worked out to the day, and every payment stays on record.</p>
+    <div className="grid gap-8 md:grid-cols-[1fr_24rem] md:gap-14">
+      <div className="max-w-xl">
+        <h1 className="text-3xl leading-snug font-bold text-balance sm:text-4xl sm:leading-snug">{t('heroTitle')}</h1>
+        <p className="mt-4 text-lg leading-relaxed">{t('heroText')}</p>
       </div>
-      <form onSubmit={onSubmit} className="grid content-start gap-4 rounded-sm bg-page p-6">
-        <h2 className="text-2xl font-semibold">{title}</h2>
-        {sent ? <p role="status">{sent}</p> : (
-          <>
-            {mode === 'sign-up' && <label className="field">Your name<input name="name" required maxLength={100} autoComplete="name" /></label>}
-            <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
-            {mode !== 'forgot' && (
-              <label className="field">Password
-                <input name="password" type="password" required minLength={8} maxLength={128} autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} />
-              </label>
+      <div className="sheet grid content-start gap-4">
+        {waiting ? <ConfirmEmail {...waiting} onSignedIn={onSignedIn} /> : (
+          <form onSubmit={onSubmit} className="grid gap-4">
+            <h2 className="text-2xl font-semibold">{t(titles[mode])}</h2>
+            {resetSentTo ? <><p role="status">{t('resetSent', { email: resetSentTo })}</p><TestInbox /></> : (
+              <>
+                {mode === 'sign-up' && <label className="field">{t('yourName')}<input name="name" required maxLength={100} autoComplete="name" /></label>}
+                <label className="field">{t('email')}<input name="email" type="email" required autoComplete="email" /></label>
+                {mode !== 'forgot' && (
+                  <label className="field">{t('password')}
+                    <input name="password" type="password" required minLength={8} maxLength={128} autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} aria-describedby={mode === 'sign-up' ? 'password-hint' : undefined} />
+                    {mode === 'sign-up' && <span id="password-hint" className="hint">{t('passwordHint')}</span>}
+                  </label>
+                )}
+                {error && <p role="alert" className="error">{error}</p>}
+                <button className="button" disabled={busy}>{t(titles[mode])}</button>
+              </>
             )}
-            {error && <p role="alert" className="error">{error}</p>}
-            <button className="button" disabled={busy}>{title}</button>
-          </>
+          </form>
         )}
         <div className="flex flex-wrap justify-between gap-3">
-          {mode === 'sign-in' && !sent ? (
+          {mode === 'sign-in' && !waiting ? (
             <>
-              <button type="button" className="link" onClick={go('sign-up')}>Create an account</button>
-              <button type="button" className="link" onClick={go('forgot')}>Forgot password</button>
+              <button type="button" className="link" onClick={go('sign-up')}>{t('createAnAccount')}</button>
+              <button type="button" className="link" onClick={go('forgot')}>{t('forgotPassword')}</button>
             </>
-          ) : <button type="button" className="link" onClick={go('sign-in')}>Back to sign in</button>}
+          ) : <button type="button" className="link" onClick={go('sign-in')}>{t('backToSignIn')}</button>}
         </div>
-      </form>
+      </div>
     </div>
+  )
+}
+
+/** Waits for the emailed link. The password stays in memory only, to sign in once the email is confirmed. */
+function ConfirmEmail({ email, password, onSignedIn }: { email: string; password: string; onSignedIn: () => void }) {
+  const { t } = useI18n()
+  const [wait, setWait] = useState(60) // the server sends one email a minute
+  const [sent, setSent] = useState(false)
+  useEffect(() => {
+    const timer = setInterval(() => setWait((s) => Math.max(s - 1, 0)), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const resend = useSubmit(async () => {
+    check((await backend().auth.resendVerificationEmail({ email, callbackURL: `${location.origin}/?confirmed=1` })).error)
+    setSent(true)
+    setWait(60)
+  })
+  const enter = useSubmit(async () => {
+    const { error } = await backend().auth.signIn.email({ email, password })
+    if (error?.code === 'EMAIL_NOT_VERIFIED') throw new Say('notConfirmedYet')
+    check(error)
+    onSignedIn()
+  })
+  useNews('confirmed', () => void enter.run(new FormData())) // the link was opened in another tab
+  const error = enter.error ?? resend.error
+  return (
+    <>
+      <h2 className="text-2xl font-semibold">{t('confirmTitle')}</h2>
+      <p role="status" className="break-words">{t('confirmText', { email })}</p>
+      <TestInbox />
+      {error && <p role="alert" className="error">{error}</p>}
+      <form onSubmit={enter.onSubmit} className="grid"><button className="button" disabled={enter.busy}>{t('iConfirmed')}</button></form>
+      <p className="hint">{t('confirmHelp')}</p>
+      <form onSubmit={resend.onSubmit}>
+        {wait > 0
+          ? <p className="hint">{sent && `${t('sentAgain')} `}{t('sendAgainIn', { seconds: wait })}</p>
+          : <button className="link" disabled={resend.busy}>{t('sendAgain')}</button>}
+      </form>
+    </>
+  )
+}
+
+/** Only in local development, where emails never leave the computer. */
+function TestInbox() {
+  const { t } = useI18n()
+  if (!process.env.LOCAL_MAIL_URL) return null
+  return (
+    <p className="rounded-sm border border-dashed border-ink-soft p-3">
+      {t('testInboxText')} <a className="link" href={process.env.LOCAL_MAIL_URL} target="_blank">{t('openTestInbox')}</a>
+    </p>
   )
 }

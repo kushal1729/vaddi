@@ -1,6 +1,6 @@
 import { createClient } from '@aws-amplifygen3/backend-client-js'
-import type { LoanTerms, Payment } from '@vaddi/engine'
 import type { Database } from '@/db.types'
+import type { Raw } from './book'
 
 let client: ReturnType<typeof createClient<Database>> | undefined
 /** Browser only: call it from an effect or an event handler. */
@@ -12,7 +12,7 @@ export function backend() {
 type Result<T> = { data: T | null; error: { message: string } | null }
 
 /** Reads every row: the API returns at most 1,000 at a time, and a short ledger would give wrong totals. */
-export async function readAll<T>(page: (from: number, to: number) => PromiseLike<Result<T[]>>): Promise<T[]> {
+async function readAll<T>(page: (from: number, to: number) => PromiseLike<Result<T[]>>): Promise<T[]> {
   const rows: T[] = []
   for (;;) {
     const { data, error } = await page(rows.length, rows.length + 999)
@@ -22,23 +22,39 @@ export async function readAll<T>(page: (from: number, to: number) => PromiseLike
   }
 }
 
-type Tables = Database['public']['Tables']
-/** Saves a row whose id was made in the browser, so pressing the button again after a lost reply cannot save it twice. */
-export async function insertOnce<T extends 'borrowers' | 'loans' | 'ledger_entries'>(table: T, row: Tables[T]['Insert'] & { id: string }) {
-  const { error } = await backend().from(table).insert(row as never)
-  if (!error) return
-  const { data } = await backend().from(table as 'loans').select('id').eq('id', row.id).maybeSingle()
-  if (!data) throw new Error(error.message)
+export async function loadRaw(): Promise<Raw> {
+  const db = backend()
+  const [borrowers, loans, bankLoans, rates, links, entries, reversals, documents] = await Promise.all([
+    readAll((a, b) => db.from('borrowers').select('*').order('name').order('id').range(a, b)),
+    readAll((a, b) => db.from('loans').select('*').order('start_date', { ascending: false }).order('id').range(a, b)),
+    readAll((a, b) => db.from('bank_loans').select('*').order('start_date', { ascending: false }).order('id').range(a, b)),
+    readAll((a, b) => db.from('bank_rate_changes').select('*').order('changed_on').order('id').range(a, b)),
+    readAll((a, b) => db.from('funding_links').select('*').order('loan_id').order('bank_loan_id').range(a, b)),
+    readAll((a, b) => db.from('ledger_entries').select('*').order('paid_on').order('created_at').order('id').range(a, b)),
+    readAll((a, b) => db.from('ledger_reversals').select('entry_id, reason').order('entry_id').range(a, b)),
+    readAll((a, b) => db.from('documents').select('id, loan_id, bank_loan_id, kind, file_name, mime_type, size_bytes, created_at').order('created_at').order('id').range(a, b)),
+  ])
+  return { borrowers, loans, bankLoans, rates, links, entries, reversals, documents }
 }
 
-export const toTerms = (loan: { principal_paise: number; annual_bps: number; start_date: string; compounding: string }): LoanTerms => ({
-  principal: loan.principal_paise,
-  annualBps: loan.annual_bps,
-  startDate: loan.start_date,
-  compounding: loan.compounding as LoanTerms['compounding'],
-})
-export const toPayment = (e: { kind: string | null; amount_paise: number | null; paid_on: string | null }): Payment => ({
-  kind: e.kind as Payment['kind'],
-  amount: e.amount_paise!,
-  date: e.paid_on!,
-})
+type Tables = Database['public']['Tables']
+type Savable = 'borrowers' | 'loans' | 'bank_loans' | 'bank_rate_changes' | 'ledger_entries' | 'documents'
+/**
+ * Saves rows whose ids were made in the browser, all or none, so pressing the button again
+ * after a lost reply cannot save them twice. If the details changed in between, it fails instead of
+ * quietly keeping the old ones.
+ */
+export async function insertOnce<T extends Savable>(table: T, ...rows: (Tables[T]['Insert'] & { id: string })[]) {
+  const { error } = await backend().from(table).insert(rows as never)
+  if (!error) return
+  const { data } = await backend().from(table as 'loans').select('*').eq('id', rows[0]!.id).maybeSingle()
+  const saved = data as Record<string, unknown> | null
+  if (!saved || Object.entries(rows[0]!).some(([column, value]) => saved[column] !== value)) throw new Error(error.message)
+}
+
+export async function linkFunding(loan_id: string, bank_loan_id: string, amount_paise: number) {
+  const { error } = await backend().from('funding_links').insert({ loan_id, bank_loan_id, amount_paise })
+  if (!error) return
+  const { data } = await backend().from('funding_links').select('amount_paise').match({ loan_id, bank_loan_id }).maybeSingle()
+  if (data?.amount_paise !== amount_paise) throw new Error(error.message)
+}

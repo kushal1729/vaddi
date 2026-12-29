@@ -6,7 +6,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Say, useI18n, type Key } from '@/i18n'
 import { backend, insertOnce } from '@/lib/backend'
 import type { BankLoan, LedgerLine, LentLoan } from '@/lib/book'
-import { formatPaise, parseRupees, today } from '@/lib/money'
+import { formatPaise, parseRupees, plainAmount, today } from '@/lib/money'
 import { useBook } from './book-provider'
 import { text, useSubmit } from './use-submit'
 
@@ -76,7 +76,7 @@ export function LoanList<T extends LentLoan | BankLoan>({ side, loans, row }: { 
   return (
     <>
       {running.length > 0 && list(running)}
-      {settled.length > 0 && <details><summary className="cursor-pointer py-2 font-semibold">{t('settled')} ({settled.length})</summary>{list(settled)}</details>}
+      {settled.length > 0 && <details><summary className="cursor-pointer py-2 font-semibold">{t('settledCount', { count: settled.length })}</summary>{list(settled)}</details>}
     </>
   )
 }
@@ -118,7 +118,7 @@ export function PaymentForm({ side, loan, isEmi }: { side: Side; loan: LentLoan 
     <form onSubmit={onSubmit} className="sheet form-grid">
       <h2 className="text-2xl font-semibold">{t('recordPayment')}</h2>
       <label className="field">{t(isLent ? 'amountReceived' : 'amountPaid')}
-        <input name="amount" inputMode="decimal" required defaultValue={due > 0 ? formatPaise(due).replace('₹', '') : ''} />
+        <input name="amount" inputMode="decimal" required defaultValue={due > 0 ? plainAmount(due) : ''} />
       </label>
       <label className="field">{t('paidTowards')}
         <select name="towards">{options.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select>

@@ -1,6 +1,8 @@
 import type { Messages } from './en'
 
 export const te: Messages = {
+  appName: 'Vaddi',
+  appDescription: 'మీరు ఇచ్చిన అప్పులు, కట్టాల్సిన లోన్లు ఒకే పుస్తకంలో',
   opening: 'మీ ఖాతా పుస్తకం తెరుస్తున్నాం…',
   loadFailed: 'మీ ఖాతా పుస్తకం తెరుచుకోలేదు.',
   tryAgain: 'మళ్ళీ ప్రయత్నించండి',
@@ -75,6 +77,7 @@ export const te: Messages = {
   whatPrincipal: 'అసలు కట్టాలి లేదా రెన్యూ చేయాలి',
   whatFull: 'మొత్తం కట్టాలి లేదా రెన్యూ చేయాలి',
   settled: 'తీరిపోయినవి',
+  settledCount: 'తీరిపోయినవి ({count})',
   nothingDue: 'ఇప్పుడు బాకీ లేదు',
 
   borrower: 'అప్పు తీసుకున్నవారు',
@@ -99,6 +102,7 @@ export const te: Messages = {
   enterName: 'పేరు రాయండి.',
   tooMuchFromBank: 'ఈ బ్యాంకు లోన్ నుంచి {amount} మాత్రమే తీసుకోవచ్చు.',
   loanLine: '{principal}, {rate} వడ్డీకి, {date} న ఇచ్చారు',
+  joinsYearlyLine: 'కట్టని వడ్డీ ఏటా అసలులో కలుస్తుంది.',
   loanNotFound: 'ఇక్కడ ఏ అప్పూ లేదు.',
   vaddiDue: 'ఈ రోజుకు రావాల్సిన వడ్డీ',
   vaddiAhead: 'ముందే వచ్చిన వడ్డీ',
@@ -145,6 +149,7 @@ export const te: Messages = {
   proofs: 'రుజువులు',
   noProofLent: 'ఇంకా రుజువు లేదు. ప్రామిసరీ నోటు ఫోటో పెట్టండి, ఎప్పుడూ మీ దగ్గరే ఉంటుంది.',
   noProofOwed: 'ఇంకా పత్రాలు లేవు. బంగారం రసీదు లేదా లోన్ పత్రం పెట్టండి.',
+  proofLine: '{file}, {date}',
   proofType: 'ఏ రుజువు',
   promissory_note: 'ప్రామిసరీ నోటు',
   cheque: 'చెక్కు',
@@ -199,12 +204,14 @@ export const te: Messages = {
   endsOnOptional: 'కట్టాల్సిన లేదా రెన్యూ చేయాల్సిన తేదీ (ఐచ్ఛికం)',
   bankNotes: 'తాకట్టు బంగారం లేదా లోన్ నంబర్ (ఐచ్ఛికం)',
   bankLine: '{principal}, ఏడాదికి {rate}%, {date} నుంచి',
+  kindLine: '{kind}: {line}',
   emiLine: 'EMI {amount}, {total}లో {paid} కట్టారు',
   endsLine: '{date} లోపు కట్టాలి లేదా రెన్యూ చేయాలి',
   enterMonths: 'ఎన్ని EMIలు మిగిలాయో రాయండి, ఉదా. 24.',
   emiTooSmall: 'ఈ EMI వడ్డీకి కూడా సరిపోదు. మొత్తం చూసుకోండి.',
   dateAfter: 'ఈ తేదీ {date} తర్వాత ఉండాలి.',
   rateChanged: 'వడ్డీ రేటు మారిందా?',
+  rateFrom: '{date} నుంచి {rate}%',
   newRate: 'కొత్త రేటు (ఏడాదికి %)',
   fromDate: 'ఎప్పటి నుంచి',
   saveRate: 'కొత్త రేటు సేవ్ చేయండి',

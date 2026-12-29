@@ -8,7 +8,7 @@ import { text, useSubmit } from '@/components/use-submit'
 import { Say, useI18n } from '@/i18n'
 import { backend, linkFunding } from '@/lib/backend'
 import type { LentLoan } from '@/lib/book'
-import { formatPaise, parseRupees } from '@/lib/money'
+import { formatPaise, parseRupees, plainAmount } from '@/lib/money'
 
 /** wa.me needs the country code; a bare ten-digit number is Indian. */
 const whatsappNumber = (phone: string) => {
@@ -29,7 +29,7 @@ export default function LentLoanPage({ params }: PageProps<'/lent/[id]'>) {
     <div data-side="lent" className="grid gap-8">
       <Heading side="lent" title={borrower.name} back>
         <p className="text-lg">{t('loanLine', { principal: formatPaise(loan.principal_paise), rate: formatPaise(loan.annual_bps / 12), date: day(loan.start_date) })}</p>
-        {loan.compounding === 'yearly' && <p>{t('unpaidVaddi')}: {t('joinsYearly')}</p>}
+        {loan.compounding === 'yearly' && <p>{t('joinsYearlyLine')}</p>}
         {loan.notes && <p className="break-words text-ink-soft">{loan.notes}</p>}
         <p className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
           {borrower.phone && <a className="link" href={`tel:${borrower.phone}`}>{borrower.phone}</a>}
@@ -105,7 +105,7 @@ function Funding({ loan }: { loan: LentLoan }) {
           <label className="field">{t('linkBank')}
             <select name="bank">{banks.map((b) => <option key={b.id} value={b.id}>{t('bankFree', { bank: b.bank_name, amount: formatPaise(b.free) })}</option>)}</select>
           </label>
-          <label className="field">{t('amountFromBank')}<input name="amount" inputMode="decimal" placeholder={formatPaise(Math.min(unlinked, banks[0]!.free)).replace('₹', '')} /></label>
+          <label className="field">{t('amountFromBank')}<input name="amount" inputMode="decimal" placeholder={plainAmount(Math.min(unlinked, banks[0]!.free))} /></label>
           {link.error && <p role="alert" className="error">{link.error}</p>}
           <div className="flex flex-wrap items-center gap-5">
             <button className="button" disabled={link.busy}>{t('saveLink')}</button>

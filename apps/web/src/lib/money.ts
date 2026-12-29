@@ -1,6 +1,8 @@
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
 export const formatPaise = (paise: number) => rupees.format(paise / 100)
+/** For a box already labelled ₹. */
+export const plainAmount = (paise: number) => formatPaise(paise).replace('₹', '')
 
 /** Reads "1,00,000.50" exactly, without decimal arithmetic. Returns null when it is not an amount. */
 export function parseRupees(text: string): number | null {

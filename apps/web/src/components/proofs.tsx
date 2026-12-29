@@ -41,7 +41,7 @@ export function Proofs({ side, loanId, documents, usual }: { side: Side; loanId:
                 <strong className="font-semibold">{t(label(doc))}</strong>
                 <button className="link" onClick={() => setViewing(doc)}>{t('view')}</button>
               </span>
-              <span className="truncate text-ink-soft">{doc.file_name}, {day(doc.created_at.slice(0, 10))}</span>
+              <span className="truncate text-ink-soft">{t('proofLine', { file: doc.file_name, date: day(doc.created_at.slice(0, 10)) })}</span>
               <span>
                 <ConfirmDelete label={t('delete')} ask={t('deleteProofAsk')} onDelete={async () => {
                   const { error } = await backend().from('documents').delete().eq('id', doc.id)

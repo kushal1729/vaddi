@@ -12,7 +12,7 @@ export function Cover({ children, onSignOut }: { children: ReactNode; onSignOut?
     <>
       <header className="on-cover bg-cover text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
-          <Link href="/" className="pt-1 text-3xl font-bold tracking-tight">Vaddi</Link>
+          <Link href="/" className="pt-1 text-3xl font-bold tracking-tight">{t('appName')}</Link>
           {onSignOut && <Tabs />}
           <div className="ml-auto flex items-center gap-4">
             <select aria-label={t('language')} value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="h-11 rounded-sm border border-white/50 bg-cover px-2 pt-1">

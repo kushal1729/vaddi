@@ -8,7 +8,7 @@ import { Heading, LoanList } from '@/components/parts'
 import { text, useSubmit } from '@/components/use-submit'
 import { Say, useI18n } from '@/i18n'
 import { insertOnce, linkFunding } from '@/lib/backend'
-import { formatPaise, parseRupees, today } from '@/lib/money'
+import { formatPaise, parseRupees, plainAmount, today } from '@/lib/money'
 
 export default function Lent() {
   const { t, day } = useI18n()
@@ -91,7 +91,7 @@ function AddLent() {
           </select>
         </label>
       )}
-      {bank && <label className="field">{t('amountFromBank')}<input name="fromBank" inputMode="decimal" placeholder={formatPaise(bank.free).replace('₹', '')} /></label>}
+      {bank && <label className="field">{t('amountFromBank')}<input name="fromBank" inputMode="decimal" placeholder={plainAmount(bank.free)} /></label>}
       <label className="field wide">{t('notesOptional')}<input name="notes" maxLength={500} /></label>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="wide flex flex-wrap items-center gap-5">

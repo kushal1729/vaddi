@@ -1,6 +1,8 @@
 import type { Messages } from './en'
 
 export const hi: Messages = {
+  appName: 'Vaddi',
+  appDescription: 'दिया हुआ उधार और चुकाने वाले लोन, एक ही खाते में',
   opening: 'आपका खाता खुल रहा है…',
   loadFailed: 'आपका खाता नहीं खुला।',
   tryAgain: 'फिर कोशिश करें',
@@ -75,6 +77,7 @@ export const hi: Messages = {
   whatPrincipal: 'मूलधन चुकाएँ या रिन्यू करें',
   whatFull: 'पूरा चुकाएँ या रिन्यू करें',
   settled: 'चुकता हो गए',
+  settledCount: 'चुकता हो गए ({count})',
   nothingDue: 'अभी कुछ बाकी नहीं',
 
   borrower: 'उधार लेने वाला',
@@ -99,6 +102,7 @@ export const hi: Messages = {
   enterName: 'नाम लिखें।',
   tooMuchFromBank: 'इस बैंक लोन से सिर्फ़ {amount} ले सकते हैं।',
   loanLine: '{principal}, {rate} ब्याज पर, {date} को दिया',
+  joinsYearlyLine: 'बाकी ब्याज हर साल मूलधन में जुड़ता है।',
   loanNotFound: 'यहाँ कोई उधार नहीं है।',
   vaddiDue: 'आज तक का बाकी ब्याज',
   vaddiAhead: 'पहले से मिला ब्याज',
@@ -145,6 +149,7 @@ export const hi: Messages = {
   proofs: 'सबूत',
   noProofLent: 'अभी कोई सबूत नहीं। प्रॉमिसरी नोट की फ़ोटो लगाएँ, ताकि वह हमेशा आपके पास रहे।',
   noProofOwed: 'अभी कोई काग़ज़ नहीं। सोने की रसीद या लोन का पत्र लगाएँ।',
+  proofLine: '{file}, {date}',
   proofType: 'कौन सा सबूत',
   promissory_note: 'प्रॉमिसरी नोट',
   cheque: 'चेक',
@@ -199,12 +204,14 @@ export const hi: Messages = {
   endsOnOptional: 'कब तक चुकाना या रिन्यू करना है (वैकल्पिक)',
   bankNotes: 'गिरवी सोना या लोन नंबर (वैकल्पिक)',
   bankLine: '{principal}, {rate}% सालाना, {date} से',
+  kindLine: '{kind}: {line}',
   emiLine: 'EMI {amount}, {total} में से {paid} चुकाई',
   endsLine: '{date} तक चुकाएँ या रिन्यू करें',
   enterMonths: 'कितनी EMI बाकी हैं लिखें, जैसे 24।',
   emiTooSmall: 'यह EMI ब्याज से भी कम है। रकम जाँचें।',
   dateAfter: 'यह तारीख {date} के बाद की होनी चाहिए।',
   rateChanged: 'ब्याज दर बदली?',
+  rateFrom: '{date} से {rate}%',
   newRate: 'नई दर (% सालाना)',
   fromDate: 'कब से',
   saveRate: 'नई दर सेव करें',

@@ -75,16 +75,19 @@ function RateChanges({ loan }: { loan: BankLoan }) {
   })
   return (
     <section className="grid gap-3">
-      {loan.changes.map((change) => (
-        <div key={change.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <span>{change.annual_bps / 100}%, {t('fromDate')} {day(change.changed_on)}</span>
-          <ConfirmDelete label={t('delete')} ask={`${change.annual_bps / 100}%, ${day(change.changed_on)}`} onDelete={async () => {
-            const { error } = await backend().from('bank_rate_changes').delete().eq('id', change.id)
-            if (error) throw new Error(error.message)
-            await refresh()
-          }} />
-        </div>
-      ))}
+      {loan.changes.map((change) => {
+        const line = t('rateFrom', { rate: change.annual_bps / 100, date: day(change.changed_on) })
+        return (
+          <div key={change.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <span>{line}</span>
+            <ConfirmDelete label={t('delete')} ask={line} onDelete={async () => {
+              const { error } = await backend().from('bank_rate_changes').delete().eq('id', change.id)
+              if (error) throw new Error(error.message)
+              await refresh()
+            }} />
+          </div>
+        )
+      })}
       {open ? (
         <form onSubmit={onSubmit} className="sheet grid gap-3">
           <label className="field">{t('newRate')}<input name="rate" inputMode="decimal" required autoFocus /></label>

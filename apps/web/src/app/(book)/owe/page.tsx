@@ -25,7 +25,10 @@ export default function Owe() {
       {bank.length === 0 && !adding && <p className="text-lg">{t('noneOwed')}</p>}
       <LoanList side="owe" loans={bank} row={(loan) => ({
         name: loan.bank_name,
-        line: `${t(kinds[loan.kind]!)}: ${t('bankLine', { principal: formatPaise(loan.principal_paise), rate: loan.rate / 100, date: day(loan.start_date) })}`,
+        line: t('kindLine', {
+          kind: t(kinds[loan.kind]!),
+          line: t('bankLine', { principal: formatPaise(loan.principal_paise), rate: loan.rate / 100, date: day(loan.start_date) }),
+        }),
       })} />
     </div>
   )

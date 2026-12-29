@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: false },
   devIndicators: false, // the badge covers the first tab on a phone; errors still show
   turbopack: { rules: { '*.css': { loaders: ['@tailwindcss/turbopack'], as: '*.css' } } },
+  headers: async () => [{ source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }, { key: 'Referrer-Policy', value: 'same-origin' }] }],
   env: {
     // Both are public by design; row-level security protects the data.
     AMPLIFY_BACKEND_URL: process.env.AMPLIFY_BACKEND_URL,

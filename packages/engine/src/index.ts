@@ -190,3 +190,85 @@ export function emiDues(plan: { emi: number; months: number; firstDue: string },
     next: count < plan.months && amount > 0 ? { date: addMonths(plan.firstDue, count), amount } : null,
   }
 }
+
+/** What is lent and owed today, for looking ahead. */
+export type Position = {
+  lent: { principal: number; annualBps: number }[]
+  vaddiDue: number
+  // emi 0: the principal stays. paysInterest false: interest piles up until the end.
+  debts: { principal: number; annualBps: number; interestDue: number; emi: number; paysInterest: boolean }[]
+  cash: number // money kept from the lending; negative when you had to add your own
+}
+export type Ahead = { month: number; vaddi: number; bankInterest: number; lent: number; cash: number; owed: number; net: number }
+export type Habits = {
+  collected?: number // percent of the vaddi that really comes in; the rest is treated as lost
+  repay?: boolean // use whatever is left each month to repay the costliest bank loan
+}
+
+/**
+ * Month by month from today (month 0). `net` is what is lent and kept, less what is owed: at 0 the two sides balance.
+ * Assumes borrowers keep the principal, and bank loans without an EMI are renewed at the same rate.
+ */
+export function project(now: Position, months: number, { collected = 100, repay = false }: Habits = {}): Ahead[] {
+  whole('months', months, 0)
+  whole('collected', collected, 0)
+  const debts = now.debts.map((debt) => ({ ...debt }))
+  const lent = now.lent.reduce((sum, loan) => sum + loan.principal, 0)
+  const vaddi = Math.round((now.lent.reduce((sum, loan) => sum + monthlyInterest(loan.principal, loan.annualBps), 0) * collected) / 100)
+  let cash = now.cash
+  const at = (month: number, bankInterest: number): Ahead => {
+    const owed = debts.reduce((sum, debt) => sum + debt.principal + debt.interestDue, 0)
+    return { month, vaddi: month ? vaddi : 0, bankInterest, lent, cash, owed, net: lent + now.vaddiDue + cash - owed }
+  }
+  const points = [at(0, 0)]
+  for (let month = 1; month <= months; month++) {
+    let bankInterest = 0
+    cash += vaddi
+    for (const debt of debts) {
+      const interest = monthlyInterest(debt.principal, debt.annualBps)
+      bankInterest += interest
+      if (!debt.paysInterest) { debt.interestDue += interest; continue }
+      const paid = debt.emi ? Math.min(debt.emi, debt.principal + interest) : interest
+      debt.principal += interest - paid
+      cash -= paid
+    }
+    if (repay) {
+      for (const debt of debts.toSorted((a, b) => b.annualBps - a.annualBps)) {
+        const interestPaid = Math.min(Math.max(cash, 0), debt.interestDue)
+        const principalPaid = Math.min(Math.max(cash - interestPaid, 0), debt.principal)
+        debt.interestDue -= interestPaid
+        debt.principal -= principalPaid
+        cash -= interestPaid + principalPaid
+      }
+    }
+    points.push(at(month, bankInterest))
+  }
+  return points
+}
+
+/** Months until what is lent and kept covers everything owed: 0 if it already does, null if not within 50 years. */
+export function monthsToZero(now: Position, habits?: Habits): number | null {
+  return project(now, 600, habits).find((point) => point.net >= 0)?.month ?? null
+}
+
+/** The lowest vaddi, in paise per ₹100 a month on everything lent, that passes. Null if ₹20 is still not enough. */
+function lowestVaddi(now: Position, passes: (at: Position) => boolean): number | null {
+  const at = (vaddi: number): Position => ({ ...now, lent: now.lent.map((loan) => ({ ...loan, annualBps: vaddiToAnnualBps(vaddi) })) })
+  let low = 0
+  let high = 2000
+  if (!passes(at(high))) return null
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (passes(at(middle))) high = middle
+    else low = middle + 1
+  }
+  return low
+}
+
+/** The vaddi at which a month's vaddi just covers that month's bank interest. */
+export const vaddiToCover = (now: Position, habits?: Habits) =>
+  lowestVaddi(now, (at) => { const [, first] = project(at, 1, habits); return first!.vaddi >= first!.bankInterest })
+
+/** The vaddi at which the two sides balance within this many months. */
+export const vaddiToReachZero = (now: Position, months: number, habits?: Habits) =>
+  lowestVaddi(now, (at) => project(at, months, habits).at(-1)!.net >= 0)

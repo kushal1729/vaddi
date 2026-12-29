@@ -1,5 +1,5 @@
 'use client'
-import { ArrowUpRight, History, Landmark, LayoutGrid, Settings, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, ChartLine, History, Landmark, LayoutGrid, MessageCircleQuestionMark, Settings, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, type ReactNode } from 'react'
@@ -8,12 +8,19 @@ import { useBookState } from './book-provider'
 import { Brand, Engraving } from './brand'
 import { NewEntry } from './new-entry'
 
-const places: { href: string; label: Key; icon: LucideIcon }[] = [
+type Place = { href: string; label: Key; icon: LucideIcon }
+/** On a phone these are the tabs, and the rest are at the top. */
+const places: Place[] = [
   { href: '/', label: 'home', icon: LayoutGrid },
   { href: '/lent', label: 'lent', icon: ArrowUpRight },
   { href: '/owe', label: 'owe', icon: Landmark },
-  { href: '/history', label: 'history', icon: History },
+  { href: '/ahead', label: 'ahead', icon: ChartLine },
 ]
+const more: Place[] = [
+  { href: '/history', label: 'history', icon: History },
+  { href: '/ask', label: 'ask', icon: MessageCircleQuestionMark },
+]
+const settings: Place = { href: '/settings', label: 'settings', icon: Settings }
 
 function Language() {
   const { t, lang } = useI18n()
@@ -39,13 +46,13 @@ export function Shell({ children, notice }: { children: ReactNode; notice?: Reac
   const { book, failed, refresh, signOut } = useBookState()
   const path = usePathname()
   const isHere = (href: string) => (href === '/' ? path === '/' : path.startsWith(href))
-  const tab = ({ href, label, icon: Icon }: (typeof places)[number]) => (
+  const tab = ({ href, label, icon: Icon }: Place) => (
     <Link key={href} href={href} aria-current={isHere(href) ? 'page' : undefined} className="group grid min-w-0 justify-items-center gap-1 pt-2 text-xs font-medium text-ink-soft aria-[current=page]:text-ink">
       <span className="rounded-full px-4 py-1 transition-colors group-aria-[current=page]:bg-vault group-aria-[current=page]:text-gold"><Icon aria-hidden size={20} /></span>
       <span className="max-w-full truncate px-0.5">{t(label)}</span>
     </Link>
   )
-  const row = ({ href, label, icon: Icon }: (typeof places)[number], extra = '') => (
+  const row = ({ href, label, icon: Icon }: Place, extra = '') => (
     <Link key={href} href={href} aria-current={isHere(href) ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 font-medium text-ink-soft transition-colors hover:bg-paper hover:text-ink aria-[current=page]:bg-paper aria-[current=page]:font-semibold aria-[current=page]:text-ink aria-[current=page]:ring-1 aria-[current=page]:ring-line ${extra}`}>
       <Icon aria-hidden size={20} className="shrink-0" /> <span className="optical">{t(label)}</span>
     </Link>
@@ -56,14 +63,18 @@ export function Shell({ children, notice }: { children: ReactNode; notice?: Reac
         <Link href="/" className="mx-2 self-start"><Brand /></Link>
         <NewEntry label />
         <nav aria-label={t('menu')} className="grid gap-1">
-          {places.map((place) => row(place))}
+          {[...places, ...more].map((place) => row(place))}
         </nav>
-        {row({ href: '/settings', label: 'settings', icon: Settings }, 'mt-auto')}
+        {row(settings, 'mt-auto')}
       </aside>
 
       <header className="flex items-center gap-2 border-b border-line bg-surface px-4 py-2.5 lg:hidden">
         <Link href="/" className="mr-auto"><Brand /></Link>
-        <Link href="/settings" aria-label={t('settings')} aria-current={isHere('/settings') ? 'page' : undefined} className="icon-button -mr-2 aria-[current=page]:bg-vault aria-[current=page]:text-gold"><Settings aria-hidden size={22} /></Link>
+        <nav aria-label={t('more')} className="-mr-2 flex min-w-0">
+          {[...more, settings].map(({ href, label, icon: Icon }) => (
+            <Link key={href} href={href} aria-label={t(label)} aria-current={isHere(href) ? 'page' : undefined} className="icon-button shrink aria-[current=page]:bg-vault aria-[current=page]:text-gold"><Icon aria-hidden size={22} /></Link>
+          ))}
+        </nav>
       </header>
 
       <main className="@container mx-auto grid w-full max-w-6xl content-start gap-8 px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">

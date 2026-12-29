@@ -27,12 +27,17 @@ export function useI18n() {
     (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(`${lang}-IN-u-nu-latn`, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
     [lang],
   )
-  /** Names a month given as YYYY-MM: "Nov", or "November 2026". */
+  /** Names a month given as YYYY-MM: "Nov", "Nov 26" or "November 2026". */
   const month = useCallback(
-    (value: string, length: 'short' | 'long') => new Date(`${value}-01T00:00:00Z`).toLocaleDateString(`${lang}-IN-u-nu-latn`, { month: length, year: length === 'long' ? 'numeric' : undefined, timeZone: 'UTC' }),
+    (value: string, length: 'short' | 'brief' | 'long') => new Date(`${value}-01T00:00:00Z`).toLocaleDateString(`${lang}-IN-u-nu-latn`, { month: length === 'long' ? 'long' : 'short', year: ({ short: undefined, brief: '2-digit', long: 'numeric' } as const)[length], timeZone: 'UTC' }),
     [lang],
   )
-  return { lang, t, day, month }
+  /** "1 year", "28 months" */
+  const span = useCallback(
+    (count: number, unit: 'month' | 'year') => new Intl.NumberFormat(`${lang}-IN-u-nu-latn`, { style: 'unit', unit, unitDisplay: 'long' }).format(count),
+    [lang],
+  )
+  return { lang, t, day, month, span }
 }
 
 /** An error whose message the person should read, in their language. */

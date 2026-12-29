@@ -1,66 +1,9 @@
-import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { account, choose, cleanUp, created, emailedLink, figure, fitsTheScreen, language, lendAndCollect, mail, menu, monthsAgo, password, place, query, sheet, signIn } from './helpers'
 
-const local = JSON.parse(readFileSync('amplify.local.json', 'utf8')).local
-const mail: string = local.mail_url
-const password = randomUUID()
-const created: string[] = []
-const user = (...args: string[]) => ['amplifygen3', 'local', 'backend', 'user', ...args]
-
-/** The first link in the newest email to this address. */
-async function emailedLink(email: string) {
-  let link: string | undefined
-  await expect.poll(async () => {
-    const found = await (await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json()
-    if (!found.messages?.length) return false
-    const message = await (await fetch(`${mail}/api/v1/message/${found.messages[0].ID}`)).json()
-    link = /https?:\/\/[^\s"<>)]+/.exec(message.Text)?.[0]
-    return Boolean(link)
-  }, { timeout: 15_000 }).toBe(true)
-  return link!
-}
-
-/** A confirmed account, made without the sign-up screens. */
-function account(name: string) {
-  const email = `${name}-${randomUUID()}@example.com`
-  created.push(email)
-  execFileSync('aws', user('create', '--email', email, '--email-verified'), { input: password, stdio: ['pipe', 'ignore', 'pipe'] })
-  return email
-}
-
-async function signIn(page: Page, email: string) {
-  await page.goto('/')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(place(page, '/settings')).toBeVisible()
-}
-
-/** This day of the month, `months` ago, in India; capped at 28 so every month has it. */
-function monthsAgo(months: number) {
-  const now = new Date(Date.now() + 5.5 * 3600_000)
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, Math.min(now.getUTCDate(), 28))).toISOString().slice(0, 10)
-}
-
-const figure = (page: Page, label: string) => page.locator('dl > div', { hasText: label }).locator('dd').first()
-const menu = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name, exact: true })
-const place = (page: Page, href: string) => page.locator(`a[href="${href}"]`).filter({ visible: true }).first()
-const choose = (page: Page, value: string) => page.locator(`label:has(input[value="${value}"])`).click()
-/** Changes the language in settings, then returns to the overview. */
-async function language(page: Page, code: string) {
-  await place(page, '/settings').click()
-  await choose(page, code)
-  await place(page, '/').click()
-}
-const sheet = (page: Page) => page.getByRole('dialog')
-// Compared with the device, not innerWidth: a phone zooms out to fit a page that is too wide, and innerWidth grows with it.
-const fitsTheScreen = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
-
-test.afterAll(() => {
-  for (const email of created) execFileSync('aws', user('delete', '--email', email, '--yes'), { stdio: 'ignore' })
-})
+test.afterAll(cleanUp)
 
 test('sign up, confirm the email, and choose a language', async ({ page, context }, info) => {
   const email = `asha-${randomUUID()}@example.com`
@@ -173,7 +116,7 @@ test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser
   await expect(page.getByText('₹10,000 from రవి Kumar saved')).toBeVisible()
   await expect(toCollect).toContainText('All done for this month')
 
-  await menu(page, 'History').click()
+  await place(page, '/history').click()
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3) // two loans and one payment, saved once
   await expect(page.getByText('+₹10,000')).toBeVisible()
   await page.getByRole('navigation', { name: 'Show' }).getByRole('link', { name: 'Borrowing' }).click()
@@ -294,19 +237,6 @@ test('a forgotten password can be reset', async ({ page }) => {
   await expect(page.getByText('Your new password is set.')).toBeVisible()
 })
 
-/** A loan at ₹2 vaddi with one payment, so there is something to show, download and delete. */
-async function lendAndCollect(page: Page, borrower: string) {
-  await page.getByRole('link', { name: 'Add money lent' }).click()
-  await page.getByLabel('Name', { exact: true }).fill(borrower)
-  await page.getByLabel('Amount lent (₹)').fill('1,00,000')
-  await page.getByLabel(/^Vaddi/).fill('2')
-  await page.getByLabel('Date given').fill(monthsAgo(2))
-  await page.getByRole('button', { name: 'Save loan' }).click()
-  await page.getByRole('button', { name: 'Record a payment' }).click()
-  await page.getByRole('button', { name: 'Save payment' }).click()
-  await expect(sheet(page)).toBeHidden()
-}
-
 test('settings: name, language, theme, text size and download', async ({ page }, info) => {
   const email = account('settings')
   const borrower = `Settings ${randomUUID()}`
@@ -332,7 +262,7 @@ test('settings: name, language, theme, text size and download', async ({ page },
     await page.screenshot({ path: info.outputPath(`settings-${code}.png`), fullPage: true })
     await fitsTheScreen(page)
   }
-  for (const href of ['/', '/lent', '/owe', '/history']) {
+  for (const href of ['/', '/lent', '/owe', '/ahead', '/ask', '/history']) {
     await place(page, href).click()
     await expect(page).toHaveURL(href)
     await fitsTheScreen(page)
@@ -367,7 +297,7 @@ test('settings: change the password, then delete the account', async ({ page, br
   await other.reload()
   await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 
-  const rows = () => execFileSync('aws', ['amplifygen3', 'local', 'db', 'query', `select count(*) as n from public.borrowers where name = '${borrower}'`], { encoding: 'utf8' })
+  const rows = () => query(`select count(*) as n from public.borrowers where name = '${borrower}'`)
   expect(rows()).toMatch(/"n": "?1\b/)
   await page.getByRole('button', { name: 'Delete my account' }).click()
   await expect(sheet(page)).toContainText('Loans: 1. Payments: 1. Proofs: 0.')

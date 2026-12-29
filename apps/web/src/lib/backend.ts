@@ -2,7 +2,8 @@ import { createClient } from '@aws-amplifygen3/backend-client-js'
 import type { Database } from '@/db.types'
 import type { Raw } from './book'
 
-let client: ReturnType<typeof createClient<Database>> | undefined
+export type Db = ReturnType<typeof createClient<Database>>
+let client: Db | undefined
 /** Browser only: call it from an effect or an event handler. */
 export function backend() {
   client ??= createClient<Database>(process.env.AMPLIFY_BACKEND_URL!, process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY!)
@@ -22,8 +23,8 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<Result
   }
 }
 
-export async function loadRaw(): Promise<Raw> {
-  const db = backend()
+/** On the server, pass a client that acts as the signed-in user. */
+export async function loadRaw(db = backend()): Promise<Raw> {
   const [borrowers, loans, bankLoans, rates, links, entries, reversals, documents] = await Promise.all([
     readAll((a, b) => db.from('borrowers').select('*').order('name').order('id').range(a, b)),
     readAll((a, b) => db.from('loans').select('*').order('start_date', { ascending: false }).order('id').range(a, b)),

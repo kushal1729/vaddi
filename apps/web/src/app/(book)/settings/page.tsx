@@ -3,8 +3,9 @@ import { LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useBook } from '@/components/book-provider'
 import { DownloadRecords } from '@/components/download-records'
+import { AssistantSettings, ConnectionSettings } from '@/components/ai-settings'
 import { check } from '@/components/gate'
-import { Heading } from '@/components/parts'
+import { Choices, Heading } from '@/components/parts'
 import { Sheet } from '@/components/sheet'
 import { text, useSubmit } from '@/components/use-submit'
 import { language, languages, Say, useI18n, type Key, type Lang } from '@/i18n'
@@ -55,6 +56,9 @@ export default function Settings() {
         )}
       </Section>
 
+      <Section name="assistant" about="assistantHint"><AssistantSettings /></Section>
+      <Section name="connections" about="connectionsHint"><ConnectionSettings /></Section>
+
       <Section name="language" about="languageHint">
         <Choices name="language" legend="language" hideLegend options={language.options} value={lang} onChange={language.set} show={(code: Lang) => <span lang={code} className="optical">{languages[code]}</span>} />
       </Section>
@@ -104,24 +108,6 @@ function Section({ name, about, children }: { name: Key; about: Key; children: R
       </div>
       <div className="grid min-w-0 content-start gap-6">{children}</div>
     </section>
-  )
-}
-
-/** One choice out of a few, all visible. It applies at once. */
-function Choices<T extends string>({ name, legend, hideLegend, options, value, onChange, show }: { name: string; legend: Key; hideLegend?: boolean; options: readonly T[]; value: T; onChange: (value: T) => void; show: (option: T) => ReactNode }) {
-  const { t } = useI18n()
-  return (
-    <fieldset className="min-w-0">
-      <legend className={hideLegend ? 'sr-only' : 'mb-2 font-medium'}>{t(legend)}</legend>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-3">
-        {options.map((option) => (
-          <label key={option} className="choice">
-            <input type="radio" name={name} value={option} checked={option === value} onChange={() => onChange(option)} className="sr-only" />
-            {show(option)}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   )
 }
 

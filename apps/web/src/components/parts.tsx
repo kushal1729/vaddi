@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, Ci
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
-import { useI18n } from '@/i18n'
+import { useI18n, type Key } from '@/i18n'
 import { backend } from '@/lib/backend'
 import { lineKind, type BankLoan, type HistoryItem, type LentLoan } from '@/lib/book'
 import { formatPaise } from '@/lib/money'
@@ -58,6 +58,23 @@ export function Stat({ label, value, children }: { label: string; value: string;
   )
 }
 
+/** One choice out of a few, all visible. It applies at once. */
+export function Choices<T extends string>({ name, legend, hideLegend, options, value, onChange, show }: { name: string; legend: Key; hideLegend?: boolean; options: readonly T[]; value: T; onChange: (value: T) => void; show: (option: T) => ReactNode }) {
+  const { t } = useI18n()
+  return (
+    <fieldset className="min-w-0">
+      <legend className={hideLegend ? 'sr-only' : 'mb-2 font-medium'}>{t(legend)}</legend>
+      <div className={`grid gap-3 ${options.length === 4 ? 'grid-cols-2 @md:grid-cols-4' : 'grid-cols-[repeat(auto-fit,minmax(5rem,1fr))]'}`}>
+        {options.map((option) => (
+          <label key={option} className="choice">
+            <input type="radio" name={name} value={option} checked={option === value} onChange={() => onChange(option)} className="sr-only" />
+            {show(option)}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
 export function Bar({ done, total }: { done: number; total: number }) {
   return <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-tint"><span className="block h-full rounded-full bg-mark" style={{ width: `${Math.min(total ? (done / total) * 100 : 0, 100)}%` }} /></span>
 }

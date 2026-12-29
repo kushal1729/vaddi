@@ -11,6 +11,113 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      ai_keys: {
+        Row: {
+          created_at: string
+          last4: string
+          owner_id: string
+          provider: string
+          sealed: string
+        }
+        Insert: {
+          created_at?: string
+          last4: string
+          owner_id?: string
+          provider: string
+          sealed: string
+        }
+        Update: {
+          created_at?: string
+          last4?: string
+          owner_id?: string
+          provider?: string
+          sealed?: string
+        }
+        Relationships: []
+      }
+      assistant_answers: {
+        Row: {
+          answer: string
+          chat_id: string
+          checked: boolean
+          created_at: string
+          id: number
+          owner_id: string
+          question: string
+          steps: Json
+        }
+        Insert: {
+          answer: string
+          chat_id: string
+          checked: boolean
+          created_at?: string
+          id?: never
+          owner_id?: string
+          question: string
+          steps?: Json
+        }
+        Update: {
+          answer?: string
+          chat_id?: string
+          checked?: boolean
+          created_at?: string
+          id?: never
+          owner_id?: string
+          question?: string
+          steps?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_answers_chat_id_owner_id_fkey"
+            columns: ["chat_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_chats"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      assistant_chats: {
+        Row: {
+          created_at: string
+          id: string
+          owner_id: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          owner_id?: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          owner_id?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      assistant_usage: {
+        Row: {
+          day: string
+          kind: string
+          n: number
+          owner_id: string
+        }
+        Insert: {
+          day?: string
+          kind: string
+          n: number
+          owner_id?: string
+        }
+        Update: {
+          day?: string
+          kind?: string
+          n?: number
+          owner_id?: string
+        }
+        Relationships: []
+      }
       bank_loans: {
         Row: {
           annual_bps: number
@@ -121,6 +228,48 @@ export type Database = {
           notes?: string | null
           owner_id?: string
           phone?: string | null
+        }
+        Relationships: []
+      }
+      connections: {
+        Row: {
+          app: string
+          challenge: string
+          client_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          last_used_at: string | null
+          owner_id: string
+          redeemed: boolean
+          redirect_uri: string
+          secret_hash: string
+        }
+        Insert: {
+          app: string
+          challenge: string
+          client_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          last_used_at?: string | null
+          owner_id: string
+          redeemed?: boolean
+          redirect_uri: string
+          secret_hash: string
+        }
+        Update: {
+          app?: string
+          challenge?: string
+          client_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          last_used_at?: string | null
+          owner_id?: string
+          redeemed?: boolean
+          redirect_uri?: string
+          secret_hash?: string
         }
         Relationships: []
       }
@@ -351,6 +500,24 @@ export type Database = {
           },
         ]
       }
+      pro_requests: {
+        Row: {
+          approved_at: string | null
+          owner_id: string
+          requested_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          owner_id?: string
+          requested_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          owner_id?: string
+          requested_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       active_ledger_entries: {
@@ -412,7 +579,25 @@ export type Database = {
       }
     }
     Functions: {
-      [_ in never]: never
+      allow_connection: {
+        Args: {
+          app: string
+          challenge: string
+          client_id: string
+          redirect_uri: string
+        }
+        Returns: string
+      }
+      redeem_code: {
+        Args: {
+          client_id: string
+          code: string
+          redirect_uri: string
+          verifier: string
+        }
+        Returns: string
+      }
+      shared_book: { Args: { token: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

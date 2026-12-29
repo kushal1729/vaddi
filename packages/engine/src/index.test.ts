@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, emi, emiDues, emiSchedule, interestDues, loanStatus, monthlyInterest, rateOn, splitPayment, vaddiToAnnualBps, type Payment } from './index'
+import {
+  addMonths, emi, emiDues, emiSchedule, interestDues, loanStatus, monthlyInterest, rateOn, splitPayment, vaddiToAnnualBps, type Payment, monthsToZero, project, vaddiToCover, vaddiToReachZero, type Position,
+} from './index'
 
 const LAKH = 1_00_000_00 // ₹1,00,000 in paise
 const loan = { principal: LAKH, annualBps: 2400, startDate: '2026-01-15', compounding: 'none' } as const
@@ -160,4 +162,52 @@ it('splits a payment into interest first, then principal', () => {
   expect(splitPayment(875_00, 8_814_86)).toEqual({ interest: 875_00, principal: 7_939_86 })
   expect(splitPayment(875_00, 500_00)).toEqual({ interest: 500_00, principal: 0 })
   expect(splitPayment(-50, 100)).toEqual({ interest: 0, principal: 100 })
+})
+
+describe('looking ahead', () => {
+  const rupees = (n: number) => n * 100
+  // Owes 10 lakh at 10.5% (₹8,750 a month) but has lent only 8 lakh, at ₹2 vaddi (₹16,000 a month).
+  const now: Position = {
+    lent: [{ principal: rupees(8_00_000), annualBps: 2400 }], vaddiDue: 0, cash: 0,
+    debts: [{ principal: rupees(10_00_000), annualBps: 1050, interestDue: 0, emi: 0, paysInterest: true }],
+  }
+
+  it('finds when the interest difference closes the gap', () => {
+    // ₹2,00,000 short, ₹7,250 kept a month: 27.6 months.
+    expect(project(now, 1)[0]!.net).toBe(rupees(-2_00_000))
+    expect(project(now, 1)[1]).toMatchObject({ vaddi: rupees(16_000), bankInterest: rupees(8_750), cash: rupees(7_250), net: rupees(-1_92_750) })
+    expect(monthsToZero(now)).toBe(28)
+  })
+
+  it('gets there sooner by repaying the bank, and later when less vaddi comes in', () => {
+    expect(monthsToZero(now, { repay: true })).toBe(25)
+    expect(monthsToZero(now, { collected: 80 })).toBe(50) // ₹12,800 less ₹8,750
+    expect(monthsToZero(now, { collected: 50 })).toBeNull() // ₹8,000 never covers ₹8,750
+  })
+
+  it('is already there when more is lent than owed', () => {
+    expect(monthsToZero({ ...now, debts: [] })).toBe(0)
+  })
+
+  it('finds the vaddi that covers the bank, and the vaddi that balances in a year', () => {
+    expect(vaddiToCover(now)).toBe(110) // ₹8,750 on 8 lakh is ₹1.09375, so ₹1.10
+    const vaddi = vaddiToReachZero(now, 12)!
+    const at = (v: number) => monthsToZero({ ...now, lent: [{ principal: rupees(8_00_000), annualBps: v * 12 }] })
+    expect(vaddi).toBe(318) // (2,00,000 / 12 + 8,750) on 8 lakh is ₹3.177
+    expect(at(vaddi)).toBe(12)
+    expect(at(vaddi - 1)).toBe(13)
+    expect(vaddiToReachZero({ ...now, lent: [] }, 12)).toBeNull()
+  })
+
+  it('an EMI moves money from cash to the loan without changing the net, except for interest', () => {
+    const emi = 8_884_88
+    const [start, first] = project({ lent: [], vaddiDue: 0, cash: 0, debts: [{ principal: rupees(1_00_000), annualBps: 1200, interestDue: 0, emi, paysInterest: true }] }, 13)
+    expect(first).toMatchObject({ cash: -emi, owed: rupees(1_00_000) - (emi - rupees(1_000)) })
+    expect(first!.net - start!.net).toBe(-rupees(1_000))
+    expect(project({ lent: [], vaddiDue: 0, cash: 0, debts: [{ principal: rupees(1_00_000), annualBps: 1200, interestDue: 0, emi, paysInterest: true }] }, 13).at(-1)!.owed).toBe(0)
+  })
+
+  it('lets interest pile up on a loan repaid all at the end', () => {
+    expect(project({ lent: [], vaddiDue: 0, cash: 0, debts: [{ principal: rupees(1_00_000), annualBps: 1200, interestDue: 0, emi: 0, paysInterest: false }] }, 12).at(-1)).toMatchObject({ cash: 0, owed: rupees(1_12_000) })
+  })
 })

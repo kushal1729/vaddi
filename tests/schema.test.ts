@@ -130,3 +130,66 @@ it('deletes everything an owner has when their account goes', async () => {
   await db.exec(`reset role; delete from auth."user" where id = 'asha'`)
   expect((await db.query('select * from ledger_entries')).rows).toHaveLength(0)
 })
+
+it('keeps the assistant, keys and connections private, and only the owner of the app can approve Pro', async () => {
+  const chat = '00000000-0000-4000-8000-0000000000aa'
+  await as('asha', `insert into assistant_chats (id, title) values ('${chat}', 'When do I reach zero?')`)
+  await as('asha', `insert into assistant_answers (chat_id, question, answer, checked) values ('${chat}', 'q', 'a', true)`)
+  await as('asha', `insert into ai_keys (provider, last4, sealed) values ('groq', '1234', 'x')`)
+  await as('asha', `insert into pro_requests (owner_id) values ('asha')`)
+  for (const t of ['assistant_chats', 'assistant_answers', 'ai_keys', 'pro_requests']) expect((await as('ravi', `select * from ${t}`)).rows, t).toHaveLength(0)
+  await expect(as('ravi', `insert into assistant_answers (chat_id, question, answer, checked) values ('${chat}', 'q', 'a', true)`)).rejects.toThrow(/foreign key/)
+
+  await expect(as('asha', `update pro_requests set approved_at = now()`)).rejects.toThrow(/permission denied/)
+  await expect(as('ravi', `insert into pro_requests (owner_id, approved_at) values ('ravi', now())`)).rejects.toThrow(/permission denied/)
+  await expect(as('asha', `insert into assistant_usage (kind, n) values ('question', 1)`)).rejects.toThrow(/row-level security/)
+  await db.exec(`reset role; update pro_requests set approved_at = now()`)
+  await as('asha', `insert into assistant_usage (kind, n) values ('question', 1)`)
+  await expect(as('asha', `insert into assistant_usage (kind, n) values ('question', 1)`)).rejects.toThrow(/duplicate key/)
+  await expect(as('asha', `insert into assistant_usage (kind, n) values ('question', 41)`)).rejects.toThrow(/check constraint/)
+  await expect(as('asha', `delete from assistant_usage`)).rejects.toThrow(/permission denied/)
+
+  await as('asha', `delete from assistant_chats`)
+  expect((await as('asha', 'select * from assistant_answers')).rows).toHaveLength(0)
+})
+
+it('lets a connected app read one book, without private details, until it is disconnected', async () => {
+  const anon = async (sql: string) => {
+    await db.exec(`reset role; select set_config('test.uid', '', false); set role anon`)
+    return (await db.query<any>(sql)).rows[0]
+  }
+  // The example pair from RFC 7636.
+  const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'
+  const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+  await as('asha', `update borrowers set phone = '9876543210'`)
+  await as('ravi', `insert into borrowers (name) values ('Other')`)
+  const allow = async () => (await as('asha', `select allow_connection('Claude', 'client', 'https://claude.ai/cb', '${challenge}') as code`)).rows[0].code
+  const redeem = (code: string, v = verifier, client = 'client', to = 'https://claude.ai/cb') => anon(`select redeem_code('${code}', '${v}', '${client}', '${to}') as token`)
+
+  const code = await allow()
+  expect((await redeem(code, 'wrong')).token).toBeNull()
+  expect((await redeem(code, verifier, 'other')).token).toBeNull()
+  expect((await redeem(code, verifier, 'client', 'https://evil.example/cb')).token).toBeNull()
+  expect((await anon(`select shared_book('${code}') as book`)).book).toBeNull() // a code is not a token
+  const { token } = await redeem(code)
+  expect((await redeem(code)).token).toBeNull() // works once
+
+  const { book } = await anon(`select shared_book('${token}') as book`)
+  expect(book.borrowers).toEqual([{ id: B, name: 'Test Borrower' }])
+  expect([book.loans.length, book.bankLoans.length, book.entries.length]).toEqual([1, 1, 1])
+  expect(JSON.stringify(book)).not.toMatch(/9876543210|"notes?"|Other/)
+  await expect(anon('select * from connections')).rejects.toThrow(/permission denied/)
+  await expect(anon(`select allow_connection('x', 'x', 'x', '${challenge}')`)).rejects.toThrow(/permission denied/)
+  await expect(as('asha', 'select secret_hash from connections')).rejects.toThrow(/permission denied/)
+  expect((await as('ravi', 'select id from connections')).rows).toHaveLength(0)
+
+  const both = [await allow(), await allow()] // two apps approved at the same moment
+  for (const each of both) expect((await redeem(each)).token).not.toBeNull()
+
+  await db.exec(`reset role; update connections set expires_at = now() - interval '1 second'`)
+  expect((await anon(`select shared_book('${token}') as book`)).book).toBeNull()
+  const second = (await redeem(await allow())).token
+  expect((await as('asha', 'select id from connections')).rows).toHaveLength(1) // the expired ones are cleared away
+  await as('asha', 'delete from connections')
+  expect((await anon(`select shared_book('${second}') as book`)).book).toBeNull()
+})

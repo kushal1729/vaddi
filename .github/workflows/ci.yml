@@ -19,3 +19,5 @@ jobs:
       - run: npm test
       - run: npm run lint -w web
       - run: npm run build -w web
+      # Browsers must never get a secret of the server, not even its name.
+      - run: "! grep -rlE 'AI_KEY_SECRET|GROQ_API_KEY|PUSH_PRIVATE_KEY|ALERTS_SECRET|gsk_[A-Za-z0-9]{20}' apps/web/.next/static"

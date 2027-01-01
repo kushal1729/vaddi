@@ -67,7 +67,7 @@ The second must say `jar verified`. Its warnings about a self-signed certificate
 
 ## iPhone
 
-GitHub only checks that the app builds, starts and shows its first page, and leaves a picture of it, `iphone.png`. If it says that the job "was not acquired by Runner", no Mac was free: open the run and press "Re-run failed jobs". The app for the store needs a Mac with [Xcode 27](https://developer.apple.com/xcode/), your own, borrowed or rented, and a membership of the Apple Developer Program. On that Mac, with [Node 24](https://nodejs.org) and this repository:
+GitHub only checks that the app builds and starts. It leaves a picture of the first screen, `iphone.png`, under Artifacts on the run's page: open it and check that the first screen is right. If it says that the job "was not acquired by Runner", no Mac was free: open the run and press "Re-run failed jobs". The app for the store needs a Mac with [Xcode 27](https://developer.apple.com/xcode/), your own, borrowed or rented, and a membership of the Apple Developer Program. On that Mac, with [Node 24](https://nodejs.org) and this repository:
 
 1. Make `apps/mobile/.env` as above. Then run `npm ci` and `npm run sync -w mobile -- ios`.
 2. Open `apps/mobile/ios/App/App.xcodeproj` in Xcode.

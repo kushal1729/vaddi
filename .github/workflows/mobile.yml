@@ -55,6 +55,7 @@ jobs:
           path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           archive: false
   iphone:
+    # The Xcode that the store build uses. GitHub has few of these Macs: when none is free it cancels the job, which then only needs running again.
     runs-on: xcode-27
     timeout-minutes: 40
     steps:

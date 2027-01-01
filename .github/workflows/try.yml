@@ -1,0 +1,88 @@
+name: Look at the iPhone app
+on:
+  push:
+    branches: [iphone-check]
+permissions:
+  contents: read
+env:
+  SITE_URL: https://vaddi.example
+  AMPLIFY_BACKEND_URL: https://backend.vaddi.example
+  AMPLIFY_BACKEND_PUBLISHABLE_KEY: hpk_v1.example
+  CAP_TELEMETRY_DISABLED: 1
+defaults:
+  run:
+    working-directory: apps/mobile/ios/App
+jobs:
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      - run: npm run sync -w mobile -- ios
+        working-directory: .
+      - run: xcodebuild build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Boot
+        timeout-minutes: 15
+        run: |
+          phone=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone 1"))][0].udid')
+          echo "phone=$phone" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$phone" -b
+          echo "::notice title=Booted::after $SECONDS seconds, $(xcrun simctl list devices booted | grep -m1 iPhone | sed 's/(.*//')"
+      - name: Install and launch
+        timeout-minutes: 5
+        run: |
+          xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch --stdout="$RUNNER_TEMP/out" --stderr="$RUNNER_TEMP/err" "$phone" app.vaddi.ledger
+          echo "::notice title=Launched::after $SECONDS seconds"
+      - name: Picture
+        timeout-minutes: 4
+        run: |
+          sleep 20
+          xcrun simctl io "$phone" screenshot iphone.png
+          echo "::notice title=Picture::after $SECONDS seconds, $(stat -f%z iphone.png) bytes, $(sips -g pixelWidth -g pixelHeight iphone.png | tail -2 | tr -s ' \n' ' ')"
+          sips -Z 560 -s format jpeg -s formatOptions 45 iphone.png --out small.jpg > /dev/null
+          n=0; base64 -i small.jpg | tr -d '\n' | fold -w 3600 | while read -r part || [ -n "$part" ]; do n=$((n+1)); echo "::notice title=Part $n::$part"; done
+      - name: What the app said
+        if: always()
+        timeout-minutes: 2
+        run: |
+          cat "$RUNNER_TEMP/out" "$RUNNER_TEMP/err" | cut -c1-300 | head -60 > said
+          echo "::notice title=The app said::$(tr '\n' '~' < said | cut -c1-3500)"
+      - name: Reader A, the one that is on main
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          cat > "$RUNNER_TEMP/read.swift" <<'E'
+          import AppKit
+          import Vision
+          let picture = NSImage(contentsOfFile: "iphone.png")!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+          let reader = VNRecognizeTextRequest()
+          try VNImageRequestHandler(cgImage: picture).perform([reader])
+          for line in reader.results ?? [] { print(line.topCandidates(1)[0].string) }
+          E
+          swift "$RUNNER_TEMP/read.swift" > words
+          echo "::notice title=Reader A::after $SECONDS seconds: $(paste -s -d '|' words)"
+      - name: Reader B, the same without the neural network
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          sed 's/^let reader = .*/&; reader.recognitionLevel = .fast/' "$RUNNER_TEMP/read.swift" > "$RUNNER_TEMP/fast.swift"
+          swift "$RUNNER_TEMP/fast.swift" > words
+          echo "::notice title=Reader B::after $SECONDS seconds: $(paste -s -d '|' words)"
+      - name: Reader C, tesseract
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          brew install --quiet tesseract > /dev/null
+          echo "::notice title=Reader C installed::after $SECONDS seconds"
+          tesseract iphone.png - > words
+          echo "::notice title=Reader C::after $SECONDS seconds: $(grep . words | paste -s -d '|' -)"

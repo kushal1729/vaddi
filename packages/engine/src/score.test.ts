@@ -78,7 +78,7 @@ test('more than 90 days behind, or money lost, holds the score down', () => {
   const stopped = repaymentScore([loan('2023-01-10', (n) => (n > 43 ? null : 0))], today)
   expect(stopped).toMatchObject({ cap: 'behind', score: 40 })
   const lost = repaymentScore([loan('2023-01-10', () => 0), loan('2024-01-10', () => 0, { closed: { on: '2026-01-10', lost: true } })], today)
-  expect(lost).toMatchObject({ cap: 'lost', score: 25 })
+  expect(lost).toMatchObject({ cap: 'lost', score: 25, owed: 2 * lakh + 1_266_67 }) // one still running, 19 days into a month, and one lost, which was not paid back
 })
 
 test('a much bigger loan lowers the score until more has been paid back', () => {

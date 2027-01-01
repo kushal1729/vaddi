@@ -99,7 +99,7 @@ export function repaymentScore(loans: LoanRecord[], asOf: string): RepaymentScor
     return {
       closed, over, history, backOn,
       behind: since ? daysBetween(since, asOf) : 0,
-      owed: over ? 0 : Math.max(status.principalDue, 0) + Math.max(status.interestDue, 0),
+      owed: over && !closed?.lost ? 0 : Math.max(status.principalDue, 0) + Math.max(status.interestDue, 0),
       paid: status.interestCollected + principalPaid.reduce((sum, p) => sum + p.amount, 0),
       // Only a loan with an agreed date can be late in coming back. One that is still not due says nothing yet.
       returnLate: closed?.lost ? Infinity : loan.endsOn && (backOn || loan.endsOn < asOf) ? daysBetween(loan.endsOn, backOn ?? asOf) : backOn ? 0 : null,

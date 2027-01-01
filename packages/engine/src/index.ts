@@ -17,15 +17,24 @@ export type LoanStatus = {
 }
 export type Instalment = { month: number; interest: number; principal: number; balance: number }
 
+/** The largest loan, ₹10,000 crore. Interest that joins the principal stops there, so every figure stays exact however old the loan is. */
+export const LARGEST = 1e13
+
 function whole(name: string, value: number, min: number) {
   if (!Number.isSafeInteger(value) || value < min) throw new RangeError(`${name} must be a whole number of at least ${min}`)
 }
 
-/** 30/360 day number: every month is 30 days, so each full month costs the same. */
+/** 30/360 day number: every month is 30 days, so each full month costs the same. A book asks for the same few dates over and over, so they are remembered. */
+const known = new Map<string, number>()
 function dayNumber(date: string): number {
+  const found = known.get(date)
+  if (found !== undefined) return found
   const parsed = new Date(`${date}T00:00:00Z`)
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) throw new RangeError(`invalid date: ${date}`)
-  return parsed.getUTCFullYear() * 360 + parsed.getUTCMonth() * 30 + Math.min(parsed.getUTCDate(), 30)
+  const day = parsed.getUTCFullYear() * 360 + parsed.getUTCMonth() * 30 + Math.min(parsed.getUTCDate(), 30)
+  if (known.size > 20_000) known.clear()
+  known.set(date, day)
+  return day
 }
 
 const DIVISOR = 360n * 10_000n
@@ -74,7 +83,7 @@ export function loanStatus(terms: LoanTerms, payments: Payment[], asOf: string):
   let day = start
 
   const advanceTo = (next: number) => {
-    running += accrue(principalDue, annualBps, next - day)
+    if (next !== day) running += accrue(principalDue, annualBps, next - day)
     day = next
   }
 
@@ -86,7 +95,7 @@ export function loanStatus(terms: LoanTerms, payments: Payment[], asOf: string):
     else {
       earnedBefore += toPaise(running)
       running = 0n
-      const unpaid = Math.max(earnedBefore - collected - capitalised, 0)
+      const unpaid = Math.min(Math.max(earnedBefore - collected - capitalised, 0), Math.max(LARGEST - principalDue, 0))
       capitalised += unpaid
       principalDue += unpaid
     }
@@ -95,6 +104,12 @@ export function loanStatus(terms: LoanTerms, payments: Payment[], asOf: string):
 
   const interestEarned = earnedBefore + toPaise(running)
   return { principalDue, interestDue: interestEarned - collected - capitalised, interestEarned, interestCollected: collected }
+}
+
+/** What is still owed of the principal on a day: loanStatus does the work only when unpaid interest can join it. */
+export function principalOn(terms: LoanTerms, payments: Payment[], date: string): number {
+  if (terms.compounding === 'yearly') return loanStatus(terms, payments, date).principalDue
+  return payments.reduce((left, p) => (p.kind === 'principal' && p.date <= date ? left - p.amount : left), terms.principal)
 }
 
 /** Monthly instalment, rounded to the paisa. Banks may round to the rupee instead. */
@@ -129,9 +144,11 @@ export function rateOn(terms: LoanTerms, date: string): number {
 /** The same day n months later, or that month's last day when it is shorter. */
 export function addMonths(date: string, months: number): string {
   dayNumber(date) // rejects a bad date
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number]
-  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate()
-  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay))).toISOString().slice(0, 10)
+  const count = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + months
+  const year = Math.floor(count / 12), month = count - year * 12 + 1
+  const lastDay = month === 2 ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28) : 30 + ((month + Math.floor(month / 8)) % 2)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${String(year).padStart(4, '0')}-${two(month)}-${two(Math.min(Number(date.slice(8)), lastDay))}`
 }
 
 /** How many monthly due dates have passed, counting today. */
@@ -178,8 +195,10 @@ export function interestDues(terms: LoanTerms, payments: Payment[], asOf: string
   const monthly = monthlyInterest(Math.max(now.principalDue, 0), rateOn(terms, asOf))
   const behind = monthly > 0 ? Math.min(Math.ceil(overdue / monthly), count) : count
   const nextDate = addMonths(firstDue, count)
-  const accruing = toPaise(accrue(now.principalDue, rateOn(terms, asOf), dayNumber(nextDate) - dayNumber(last)))
-  const amount = Math.max(accruing + Math.min(balance, 0), 0) // less anything paid in advance
+  // Everything earned by then, as principal really stood day by day, less what was paid, what joined the principal, and what is late already.
+  const then = loanStatus(terms, payments.filter((p) => p.date <= asOf), nextDate)
+  const joined = now.interestEarned - now.interestCollected - now.interestDue
+  const amount = Math.max(then.interestEarned - then.interestCollected - joined - overdue, 0)
   return {
     overdue,
     since: overdue > 0 ? addMonths(firstDue, count - Math.max(behind, 1)) : null,
@@ -215,15 +234,17 @@ export type Ahead = { month: number; vaddi: number; bankInterest: number; lent: 
 export type Habits = {
   collected?: number // percent of the vaddi that really comes in; the rest is treated as lost
   repay?: boolean // use whatever is left each month to repay the costliest bank loan
+  spend?: number // taken out each month for something else, such as the household
 }
 
 /**
  * Month by month from today (month 0). `net` is what is lent and kept, less what is owed: at 0 the two sides balance.
  * Assumes borrowers keep the principal, and bank loans without an EMI are renewed at the same rate.
  */
-export function project(now: Position, months: number, { collected = 100, repay = false }: Habits = {}): Ahead[] {
+export function project(now: Position, months: number, { collected = 100, repay = false, spend = 0 }: Habits = {}): Ahead[] {
   whole('months', months, 0)
   whole('collected', collected, 0)
+  whole('spend', spend, 0)
   const debts = now.debts.map((debt) => ({ ...debt }))
   const lent = now.lent.reduce((sum, loan) => sum + loan.principal, 0)
   const vaddi = Math.round((now.lent.reduce((sum, loan) => sum + monthlyInterest(loan.principal, loan.annualBps), 0) * collected) / 100)
@@ -235,7 +256,7 @@ export function project(now: Position, months: number, { collected = 100, repay 
   const points = [at(0, 0)]
   for (let month = 1; month <= months; month++) {
     let bankInterest = 0
-    cash += vaddi
+    cash += vaddi - spend
     for (const debt of debts) {
       const interest = monthlyInterest(debt.principal, debt.annualBps)
       bankInterest += interest

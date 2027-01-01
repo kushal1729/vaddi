@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addMonths, emi, emiDues, emiSchedule, interestDues, loanStatus, monthlyInterest, rateOn, settlement, splitPayment, vaddiToAnnualBps, type Payment, monthsToZero, project, vaddiToCover, vaddiToReachZero, type Position,
+  addMonths, emi, emiDues, emiSchedule, interestDues, LARGEST, loanStatus, monthlyInterest, principalOn, rateOn, settlement, splitPayment, vaddiToAnnualBps, type Payment, monthsToZero, project, vaddiToCover, vaddiToReachZero, type Position,
 } from './index'
 
 const LAKH = 1_00_000_00 // ₹1,00,000 in paise
@@ -71,6 +71,11 @@ describe('loanStatus, yearly compounding', () => {
     expect(loanStatus(l, [], '2027-07-15')).toMatchObject({ principalDue: 1_24_000_00, interestDue: 14_880_00 })
     expect(loanStatus(l, [], '2028-01-15')).toMatchObject({ principalDue: 1_53_760_00, interestEarned: 53_760_00 })
   })
+  it('stops growing at the largest loan, however old and however dear it is', () => {
+    const { principalDue, interestDue } = loanStatus({ ...l, annualBps: 100_000, startDate: '1950-01-15' }, [], '2026-01-15')
+    expect(principalDue).toBe(LARGEST)
+    expect(Number.isSafeInteger(interestDue) && interestDue > 0).toBe(true)
+  })
   it('counts a payment made on the anniversary before compounding', () => {
     const paid: Payment[] = [{ kind: 'interest', amount: 24_000_00, date: '2027-01-15' }]
     expect(loanStatus(l, paid, '2027-01-15')).toMatchObject({ principalDue: LAKH, interestDue: 0 })
@@ -133,6 +138,16 @@ describe('monthly interest dues', () => {
     const paid: Payment[] = [{ kind: 'interest', amount: 2_500_00, date: '2026-02-16' }]
     expect(interestDues(loan, paid, '2026-02-20')).toEqual({ overdue: 0, since: null, next: { date: '2026-03-15', amount: 1_500_00 } })
   })
+  it('charges the next month for what was really out each day', () => {
+    const paid: Payment[] = [{ kind: 'interest', amount: 2_000_00, date: '2026-02-15' }, { kind: 'principal', amount: LAKH / 2, date: '2026-03-01' }]
+    expect(interestDues(loan, paid, '2026-03-02').next).toEqual({ date: '2026-03-15', amount: Math.round((2_000_00 * 16 + 1_000_00 * 14) / 30) })
+    expect(interestDues({ ...loan, rateChanges: [{ date: '2026-03-01', annualBps: 1200 }] }, [paid[0]!], '2026-02-16').next!.amount).toBe(Math.round((2_000_00 * 16 + 1_000_00 * 14) / 30))
+  })
+  it('does not ask again for interest that has joined the principal', () => {
+    const yearly = { ...loan, compounding: 'yearly' as const }
+    expect(interestDues(yearly, [], '2026-12-20')).toMatchObject({ overdue: 22_000_00, next: { date: '2027-01-15', amount: 2_000_00 } })
+    expect(interestDues(yearly, [], '2027-01-20')).toEqual({ overdue: 0, since: null, next: { date: '2027-02-15', amount: 2_480_00 } })
+  })
   it('asks for nothing more once the principal is back', () => {
     const paid: Payment[] = [{ kind: 'interest', amount: 2_000_00, date: '2026-02-15' }, { kind: 'principal', amount: LAKH, date: '2026-02-15' }]
     expect(interestDues(loan, paid, '2026-06-01')).toEqual({ overdue: 0, since: null, next: null })
@@ -140,6 +155,17 @@ describe('monthly interest dues', () => {
   it('keeps the last day of short months', () => {
     expect([addMonths('2026-01-31', 1), addMonths('2026-01-31', 2), addMonths('2026-11-30', 3)]).toEqual(['2026-02-28', '2026-03-31', '2027-02-28'])
     expect(interestDues({ ...loan, startDate: '2026-01-31' }, [], '2026-02-28').since).toBe('2026-02-28')
+  })
+  it('agrees with the calendar on every day of a leap cycle, forwards and backwards', () => {
+    for (let day = Date.UTC(1999, 0, 1); day < Date.UTC(2004, 0, 1); day += 86_400_000) {
+      const date = new Date(day)
+      for (const months of [-1200, -13, -1, 0, 1, 11, 12, 25, 1200]) {
+        const first = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1))
+        const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
+        first.setUTCDate(Math.min(date.getUTCDate(), last))
+        if (addMonths(date.toISOString().slice(0, 10), months) !== first.toISOString().slice(0, 10)) throw new Error(`${date.toISOString()} and ${months} months`)
+      }
+    }
   })
 })
 
@@ -175,6 +201,7 @@ describe('looking ahead', () => {
   it('finds when the interest difference closes the gap', () => {
     // ₹2,00,000 short, ₹7,250 kept a month: 27.6 months.
     expect(project(now, 1)[0]!.net).toBe(rupees(-2_00_000))
+    expect(project(now, 1, { spend: rupees(5_000) })[1]).toMatchObject({ vaddi: rupees(16_000), cash: rupees(2_250), net: rupees(-1_97_750) })
     expect(project(now, 1)[1]).toMatchObject({ vaddi: rupees(16_000), bankInterest: rupees(8_750), cash: rupees(7_250), net: rupees(-1_92_750) })
     expect(monthsToZero(now)).toBe(28)
   })
@@ -224,4 +251,11 @@ describe('settlement', () => {
     expect(at('2026-03-15', 'full').interest).toBe(2_000_00)
     expect(at('2026-02-15', 'full').interest).toBe(0)
   })
+})
+
+it('knows the principal on any day without working out the interest', () => {
+  const payments: Payment[] = [{ kind: 'principal', amount: 10_000_00, date: '2026-06-01' }, { kind: 'interest', amount: 5_000_00, date: '2026-07-01' }, { kind: 'principal', amount: 20_000_00, date: '2027-03-01' }]
+  for (const compounding of ['none', 'yearly'] as const)
+    for (const date of ['2026-01-15', '2026-05-31', '2026-06-01', '2027-01-14', '2027-01-15', '2027-03-01', '2028-02-01'])
+      expect(principalOn({ ...loan, compounding }, payments, date)).toBe(loanStatus({ ...loan, compounding }, payments, date).principalDue)
 })

@@ -11,6 +11,69 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      active_days: {
+        Row: {
+          app: string
+          day: string
+          language: string
+          owner_id: string
+          version: string
+        }
+        Insert: {
+          app: string
+          day: string
+          language: string
+          owner_id: string
+          version: string
+        }
+        Update: {
+          app?: string
+          day?: string
+          language?: string
+          owner_id?: string
+          version?: string
+        }
+        Relationships: []
+      }
+      admin_log: {
+        Row: {
+          about: string
+          action: string
+          admin_id: string | null
+          created_at: string
+          id: number
+        }
+        Insert: {
+          about: string
+          action: string
+          admin_id?: string | null
+          created_at?: string
+          id?: never
+        }
+        Update: {
+          about?: string
+          action?: string
+          admin_id?: string | null
+          created_at?: string
+          id?: never
+        }
+        Relationships: []
+      }
+      admins: {
+        Row: {
+          added_at: string
+          user_id: string
+        }
+        Insert: {
+          added_at?: string
+          user_id: string
+        }
+        Update: {
+          added_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_keys: {
         Row: {
           created_at: string
@@ -118,18 +181,21 @@ export type Database = {
           kind: string
           n: number
           owner_id: string
+          tokens: number | null
         }
         Insert: {
           day?: string
           kind: string
           n: number
           owner_id?: string
+          tokens?: number | null
         }
         Update: {
           day?: string
           kind?: string
           n?: number
           owner_id?: string
+          tokens?: number | null
         }
         Relationships: []
       }
@@ -138,6 +204,7 @@ export type Database = {
           annual_bps: number
           bank_name: string
           created_at: string
+          deleted_at: string | null
           emi_months: number | null
           emi_paise: number | null
           ends_on: string | null
@@ -154,6 +221,7 @@ export type Database = {
           annual_bps: number
           bank_name: string
           created_at?: string
+          deleted_at?: string | null
           emi_months?: number | null
           emi_paise?: number | null
           ends_on?: string | null
@@ -170,6 +238,7 @@ export type Database = {
           annual_bps?: number
           bank_name?: string
           created_at?: string
+          deleted_at?: string | null
           emi_months?: number | null
           emi_paise?: number | null
           ends_on?: string | null
@@ -391,6 +460,7 @@ export type Database = {
       feedback: {
         Row: {
           created_at: string
+          handled_at: string | null
           id: string
           kind: string
           message: string
@@ -398,6 +468,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          handled_at?: string | null
           id?: string
           kind: string
           message: string
@@ -405,6 +476,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          handled_at?: string | null
           id?: string
           kind?: string
           message?: string
@@ -490,6 +562,7 @@ export type Database = {
         Row: {
           amount_paise: number
           bank_loan_id: string | null
+          corrects_id: string | null
           created_at: string
           id: string
           is_emi: boolean
@@ -504,6 +577,7 @@ export type Database = {
         Insert: {
           amount_paise: number
           bank_loan_id?: string | null
+          corrects_id?: string | null
           created_at?: string
           id?: string
           is_emi?: boolean
@@ -518,6 +592,7 @@ export type Database = {
         Update: {
           amount_paise?: number
           bank_loan_id?: string | null
+          corrects_id?: string | null
           created_at?: string
           id?: string
           is_emi?: boolean
@@ -630,6 +705,7 @@ export type Database = {
           borrower_id: string
           compounding: string
           created_at: string
+          deleted_at: string | null
           ends_on: string | null
           guarantor: string | null
           id: string
@@ -646,6 +722,7 @@ export type Database = {
           borrower_id: string
           compounding?: string
           created_at?: string
+          deleted_at?: string | null
           ends_on?: string | null
           guarantor?: string | null
           id?: string
@@ -662,6 +739,7 @@ export type Database = {
           borrower_id?: string
           compounding?: string
           created_at?: string
+          deleted_at?: string | null
           ends_on?: string | null
           guarantor?: string | null
           id?: string
@@ -719,16 +797,19 @@ export type Database = {
         Row: {
           approved_at: string | null
           owner_id: string
+          refused_at: string | null
           requested_at: string
         }
         Insert: {
           approved_at?: string | null
           owner_id?: string
+          refused_at?: string | null
           requested_at?: string
         }
         Update: {
           approved_at?: string | null
           owner_id?: string
+          refused_at?: string | null
           requested_at?: string
         }
         Relationships: []
@@ -808,12 +889,49 @@ export type Database = {
           },
         ]
       }
+      sign_in_phones: {
+        Row: {
+          created_at: string
+          owner_id: string
+          phone: string
+        }
+        Insert: {
+          created_at?: string
+          owner_id?: string
+          phone: string
+        }
+        Update: {
+          created_at?: string
+          owner_id?: string
+          phone?: string
+        }
+        Relationships: []
+      }
+      sign_in_tries: {
+        Row: {
+          id: number
+          tried_at: string
+          who: string
+        }
+        Insert: {
+          id?: never
+          tried_at?: string
+          who: string
+        }
+        Update: {
+          id?: never
+          tried_at?: string
+          who?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       active_ledger_entries: {
         Row: {
           amount_paise: number | null
           bank_loan_id: string | null
+          corrects_id: string | null
           created_at: string | null
           id: string | null
           is_emi: boolean | null
@@ -828,6 +946,7 @@ export type Database = {
         Insert: {
           amount_paise?: number | null
           bank_loan_id?: string | null
+          corrects_id?: string | null
           created_at?: string | null
           id?: string | null
           is_emi?: boolean | null
@@ -842,6 +961,7 @@ export type Database = {
         Update: {
           amount_paise?: number | null
           bank_loan_id?: string | null
+          corrects_id?: string | null
           created_at?: string | null
           id?: string | null
           is_emi?: boolean | null
@@ -872,6 +992,16 @@ export type Database = {
       }
     }
     Functions: {
+      admin_act: { Args: { about: string; action: string }; Returns: undefined }
+      admin_ai: { Args: never; Returns: Json }
+      admin_history: { Args: never; Returns: Json }
+      admin_messages: { Args: { handled: boolean }; Returns: Json }
+      admin_overview: { Args: { zone: string }; Returns: Json }
+      admin_users: {
+        Args: { find: string; page: number; state: string }
+        Returns: Json
+      }
+      admins_only: { Args: never; Returns: undefined }
       agreed_by: { Args: { who: string }; Returns: Json }
       allow_connection: {
         Args: {
@@ -883,11 +1013,23 @@ export type Database = {
         Returns: string
       }
       book_of: { Args: { who: string }; Returns: Json }
+      count_rows: { Args: never; Returns: undefined }
+      delete_loan: { Args: { which: string }; Returns: undefined }
+      deleted_of: { Args: { who: string }; Returns: Json }
+      erase_loan: { Args: { which: string }; Returns: undefined }
+      erase_loans: { Args: { which: string[] }; Returns: undefined }
+      erase_old_loans: { Args: never; Returns: undefined }
       erase_person: {
         Args: { shown_as: string; who: string }
         Returns: undefined
       }
+      in_use: { Args: { bank: string }; Returns: number }
+      is_admin: { Args: never; Returns: boolean }
       latest_day: { Args: never; Returns: string }
+      make_admin: { Args: { email: string }; Returns: string }
+      may_manage: { Args: { about: string }; Returns: boolean }
+      may_try: { Args: { most: number; who: string }; Returns: boolean }
+      mentions: { Args: { person: string; said: string }; Returns: boolean }
       my_book: { Args: never; Returns: Json }
       redeem_code: {
         Args: {
@@ -898,6 +1040,8 @@ export type Database = {
         }
         Returns: string
       }
+      request_pro: { Args: never; Returns: undefined }
+      restore_loan: { Args: { which: string }; Returns: undefined }
       save_push: {
         Args: {
           auth: string
@@ -908,6 +1052,11 @@ export type Database = {
         Returns: undefined
       }
       shared_book: { Args: { token: string }; Returns: Json }
+      tidy_up: { Args: never; Returns: undefined }
+      was_here: {
+        Args: { app: string; language: string; version: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

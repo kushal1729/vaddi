@@ -1,11 +1,17 @@
 'use client'
-import { MessageCircle } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
 import { useBook } from '@/components/book-provider'
-import { Bar, DeleteLoan, Heading, loanHref, Passbook, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
+import { Closed, CloseLoan } from '@/components/closing'
+import { DeleteLoan } from '@/components/deleting'
+import { Bar, Heading, loanHref, personHref, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
+import { Passbook } from '@/components/passbook'
 import { RecordButton } from '@/components/payment'
 import { Proofs } from '@/components/proofs'
+import { RateChanges } from '@/components/rates'
+import { RemindButton } from '@/components/remind'
+import { DueMonths, MonthsCount } from '@/components/score'
 import { Sheet } from '@/components/sheet'
 import { text, useSubmit } from '@/components/use-submit'
 import { Say, useI18n } from '@/i18n'
@@ -13,18 +19,15 @@ import { backend } from '@/lib/backend'
 import type { LentLoan } from '@/lib/book'
 import { sure } from '@/lib/changes'
 import { formatPaise, parseRupees, plainAmount } from '@/lib/money'
-import { tidyName } from '@/lib/names'
 import { fullPhone } from '@/lib/place'
+import { LoanDetails } from './details'
 
 export function LentLoanPage({ id }: { id: string }) {
-  const { t, day } = useI18n()
+  const { t } = useI18n()
   const { lentLine } = useLoanLine()
   const loan = useBook().book.lent.find((l) => l.id === id)
-  if (!loan) return <p data-side="lent">{t('loanNotFound')} <Link href="/lent" className="link">{t('seeAll')}</Link></p>
-  const { borrower, status, dues } = loan
-  const reminder = borrower.phone && dues.overdue > 0 && t('remindText', {
-    name: borrower.name, amount: formatPaise(dues.overdue), principal: formatPaise(loan.principal_paise), date: day(dues.since!),
-  })
+  if (!loan) return <Heading title={t('loanNotFound')} back={{ href: '/lent', label: t('lent') }} />
+  const { borrower, status } = loan
   const repaid = loan.principal_paise - loan.stillOut
   return (
     <div data-side="lent" className="grid gap-8">
@@ -35,35 +38,45 @@ export function LentLoanPage({ id }: { id: string }) {
         detail={(
           <>
             <p>{lentLine(loan)}</p>
-            {borrower.phone && <a className="link" href={`tel:+${fullPhone(borrower.phone)}`}>{borrower.phone}</a>}
+            <p className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+              {borrower.phone && <a className="link" href={`tel:+${fullPhone(borrower.phone)}`}>{borrower.phone}</a>}
+              <Link className="link" href={personHref(borrower.id)}>{t('loanSeePerson')}</Link>
+            </p>
           </>
         )}
       >
-        {reminder && <a className="button quiet" target="_blank" rel="noreferrer" href={`https://wa.me/${fullPhone(borrower.phone!)}?text=${encodeURIComponent(reminder)}`}><MessageCircle aria-hidden size={18} />{t('remind')}</a>}
+        <RemindButton loan={loan} />
+        <Link className="button quiet" href={`/reports?loan=${id}`}><FileText aria-hidden size={18} />{t('loanStatement')}</Link>
         {!loan.settled && <RecordButton main side="lent" loan={loan} name={borrower.name} />}
       </Heading>
+      <Closed loan={loan} />
       <dl className="panel grid gap-x-4 gap-y-6 @xs:grid-cols-2 @max-[44rem]:*:first:col-span-full @max-[44rem]:*:nth-2:col-span-full @3xl:grid-cols-[1.4fr_1fr_1fr_1fr] @3xl:gap-x-6">
         <Stat label={t(status.principalDue < 0 ? 'principalOver' : 'principalLeft')} value={formatPaise(Math.abs(status.principalDue))}>
           <Bar done={repaid} total={loan.principal_paise} />
           <span className="mt-2 block">{t('repaidLine', { done: formatPaise(repaid), total: formatPaise(loan.principal_paise) })}</span>
         </Stat>
-        <Stat label={t(status.interestDue < 0 ? 'vaddiAhead' : 'vaddiDue')} value={formatPaise(Math.abs(status.interestDue))}><StatusChip loan={loan} /></Stat>
+        <Stat label={t(loan.closing ? 'closeVaddiLeft' : status.interestDue < 0 ? 'vaddiAhead' : 'vaddiDue')} value={formatPaise(loan.closing ? Math.max(status.interestDue, 0) : Math.abs(status.interestDue))}><StatusChip loan={loan} /></Stat>
         <Stat label={t('vaddiEachMonth')} value={formatPaise(loan.monthly)} />
         <Stat label={t('vaddiReceived')} value={formatPaise(status.interestCollected)} />
       </dl>
       <div className="grid items-start gap-6 @4xl:grid-cols-[1.6fr_1fr]">
-        <Passbook side="lent" loan={loan} />
         <div className="grid gap-6">
+          <Passbook side="lent" loan={loan} />
+          <section aria-labelledby="months" className="panel grid gap-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-6">
+              <h2 id="months" className="panel-title">{t('monthsTitle')}</h2>
+              <p className="text-sm text-ink-soft"><MonthsCount loan={loan} /></p>
+            </div>
+            <DueMonths loan={loan} />
+          </section>
+        </div>
+        <div className="grid gap-6">
+          <LoanDetails loan={loan} />
           <Proofs side="lent" loanId={id} documents={loan.documents} usual="promissory_note" />
           <Funding key={loan.sources.length} loan={loan} />
-          {(loan.notes || loan.compounding === 'yearly') && (
-            <div className="grid gap-1 px-1 text-ink-soft">
-              {loan.compounding === 'yearly' && <p>{t('joinsYearlyLine')}</p>}
-              {loan.notes && <p className="break-words">{loan.notes}</p>}
-            </div>
-          )}
-          <div className="grid justify-items-start gap-3 px-1">
-            <EditBorrower loan={loan} />
+          <div className="grid gap-4 px-1">
+            <RateChanges key={loan.changes.length} loan={loan} />
+            <CloseLoan side="lent" loan={loan} />
             <DeleteLoan side="lent" loan={loan} />
           </div>
         </div>
@@ -126,33 +139,5 @@ function Funding({ loan }: { loan: LentLoan }) {
         </Sheet>
       )}
     </section>
-  )
-}
-
-function EditBorrower({ loan }: { loan: LentLoan }) {
-  const { t } = useI18n()
-  const { refresh } = useBook()
-  const [open, setOpen] = useState(false)
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const name = tidyName(text(form, 'name'))
-    if (!name) throw new Say('enterName')
-    await sure(backend().from('borrowers').update({ name, phone: text(form, 'phone') || null }).eq('id', loan.borrower_id))
-    await refresh()
-    setOpen(false)
-  })
-  return (
-    <>
-      <button className="link min-h-8 text-sm text-ink-soft" onClick={() => setOpen(true)}>{t('editBorrower')}</button>
-      {open && (
-        <Sheet title={t('editBorrower')} detail={loan.borrower.name} onClose={() => setOpen(false)}>
-          <form onSubmit={onSubmit} className="grid gap-5">
-            <label className="field">{t('name')}<input name="name" required maxLength={200} autoComplete="off" defaultValue={loan.borrower.name} /></label>
-            <label className="field">{t('phoneOptional')}<input name="phone" type="tel" maxLength={20} autoComplete="off" defaultValue={loan.borrower.phone ?? ''} /></label>
-            {error && <p role="alert" className="error">{error}</p>}
-            <button className="button large" disabled={busy}>{t('saveChanges')}</button>
-          </form>
-        </Sheet>
-      )}
-    </>
   )
 }

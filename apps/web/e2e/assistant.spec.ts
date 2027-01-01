@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
-import { account, choose, cleanUp, fitsTheScreen, go, language, lendAndCollect, monthsAgo, query, settings, sheet, signIn } from './helpers'
+import { account, choose, cleanUp, created, fitsTheScreen, go, language, lendAndCollect, monthsAgo, query, settings, sheet, signIn, withoutApp } from './helpers'
 
 test.afterAll(cleanUp)
 
@@ -45,6 +45,10 @@ test('projections: when the interest difference brings the book to zero', async 
   await page.screenshot({ path: info.outputPath('ahead.png'), fullPage: true })
   await fitsTheScreen(page)
 
+  await page.getByLabel(/^Take out each month/).fill('500')
+  await expect(zero).toContainText('200 months')
+  await expect(zero).toContainText('₹500 taken out')
+  await page.getByRole('button', { name: 'Clear changes' }).click()
   await choose(page, '50')
   await expect(page.getByRole('heading', { name: 'You do not come to zero' })).toBeVisible() // ₹1,000 in, ₹1,000 out
   await choose(page, '100')
@@ -60,10 +64,21 @@ test('projections: when the interest difference brings the book to zero', async 
   await fitsTheScreen(page)
 })
 
+/** Saves a key whose AI is the small server on this port, then allows it to answer. */
+async function useAi(page: Page, port: number) {
+  await settings(page, 'assistant')
+  await choose(page, 'groq')
+  await page.getByLabel('API key').fill(`local-${port}-abcd`)
+  await page.getByRole('button', { name: 'Check and save key' }).click()
+  await expect(page.getByText('Using your Groq key ending abcd')).toBeVisible()
+}
+const allow = (page: Page) => page.getByRole('button', { name: 'Allow', exact: true }).click()
+
 test('ask by voice and by typing, with your own key', async ({ page }, info) => {
-  const asked: string[] = []
+  const asked: string[] = [], bodies: string[] = []
   const ai = await listen((request, body, response) => {
     asked.push(`${request.url} ${request.headers.authorization}`)
+    if (!request.url!.startsWith('/audio')) bodies.push(body)
     response.setHeader('content-type', 'application/json')
     if (request.url === '/audio/transcriptions') return response.end(JSON.stringify({ text: ' In how many months do I come to zero?' }))
     const last = JSON.parse(body).messages.at(-1)
@@ -73,9 +88,10 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
       : last.content.includes('trick') ? { content: 'You will earn ₹77,777.' }
       : last.content.includes('these figures') || last.content.startsWith('These figures') ? { content: 'You will earn ₹77,777.' }
       : { tool_calls: [{ id: 'a', type: 'function', function: { name: 'look_ahead', arguments: '{}' } }] }
-    response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', ...message } }] }))
+    response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', ...message } }], usage: { total_tokens: 100 } }))
   })
-  await signIn(page, account('ask'))
+  const asker = account('ask')
+  await signIn(page, asker)
   await bothSides(page)
   await go(page, '/ask')
   await expect(page.getByText('needs an AI')).toBeVisible()
@@ -93,7 +109,17 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
   await expect(page.getByText('Using your Groq key ending abcd')).toBeVisible()
   expect(query(`select sealed from public.ai_keys where last4 = 'abcd'`)).not.toContain(key)
 
+  // Nothing goes to an AI until the person agrees, and the server holds to it too.
+  await expect(page.getByRole('heading', { name: 'Before an AI answers you' })).toBeVisible()
   await go(page, '/ask')
+  await expect(page.getByRole('heading', { name: 'Ask about your book' })).toBeVisible()
+  await expect(page.getByText('An AI from Groq, not a person.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Your question' })).toBeHidden()
+  await page.screenshot({ path: info.outputPath('ask-consent.png'), fullPage: true })
+  await fitsTheScreen(page)
+  bodies.length = 0
+  await allow(page)
+  await expect(page.getByText('An AI from Groq writes these answers, and it can be wrong.')).toBeVisible()
   await page.screenshot({ path: info.outputPath('ask-empty.png'), fullPage: true })
   await page.getByRole('button', { name: 'Speak your question' }).click()
   await expect(page.getByPlaceholder(/^Listening… [1-9]/)).toBeVisible()
@@ -113,6 +139,19 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
   await page.screenshot({ path: info.outputPath('ask-answers.png'), fullPage: true })
   await fitsTheScreen(page)
   expect(asked.every((line) => line.endsWith(`Bearer ${key}`))).toBe(true)
+  // What it took is written down for whoever runs the app: two rounds for the first question, two for the second, and speech has no tokens.
+  const used = query(`select string_agg(tokens::text, ' ' order by n) from public.assistant_usage where owner_id = (select id from auth."user" where email = '${asker}')`)
+  expect(used).toContain('0 200 200')
+  expect(bodies.length).toBeGreaterThan(3)
+  for (const secret of ['Ravi', 'Gold Bank']) expect(bodies.join('\n'), secret).not.toContain(secret)
+
+  await page.getByRole('button', { name: 'Report', exact: true }).last().click()
+  await sheet(page).getByLabel('What is wrong with it?').selectOption('wrong')
+  await sheet(page).getByLabel('Tell us more (optional)').fill('That figure is made up')
+  await sheet(page).getByRole('button', { name: 'Send report' }).click()
+  await expect(page.getByText('Thank you. We will look into it.')).toBeVisible()
+  const report = query(`select message from public.feedback where kind = 'ai_answer' and owner_id = (select id from auth."user" where email = '${created.at(-1)}')`)
+  for (const part of ['Reason: wrong', 'That figure is made up', 'Question: trick', '77,777']) expect(report).toContain(part)
 
   // Kept for later, until deleted.
   await page.reload()
@@ -138,6 +177,77 @@ test('ask by voice and by typing, with your own key', async ({ page }, info) => 
   await expect(page.getByLabel('API key')).toBeVisible()
 })
 
+test('say that someone paid, check it and save it; then turn the assistant off', async ({ page, request }, info) => {
+  const bodies: string[] = []
+  const waiting: ServerResponse[] = []
+  const ai = await listen((_, body, response) => {
+    bodies.push(body)
+    const { messages } = JSON.parse(body)
+    const last = messages.at(-1)
+    if (last.content?.includes('slow')) return void waiting.push(response) // never answers
+    const message = last.content === 'Reply with OK.' ? { content: 'OK' }
+      : last.content.includes('paid') ? { tool_calls: [{ id: 'a', type: 'function', function: { name: 'draft_payment', arguments: JSON.stringify({ who: 'P1', amount: Number(/\d,\d+/.exec(last.content)![0].replace(',', '')) }) } }] }
+      : { content: 'NONE' }
+    response.setHeader('content-type', 'application/json')
+    response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', ...message } }] }))
+  })
+  const email = account('say')
+  await signIn(page, email)
+  await bothSides(page)
+  await useAi(page, ai.port)
+  const { token } = await withoutApp(email)
+  const direct = () => request.post('/api/draft', { headers: { authorization: `Bearer ${token}` }, data: { words: 'Ravi paid 5,000 today' } })
+  bodies.length = 0
+  expect([(await direct()).status(), bodies.length]).toEqual([403, 0]) // not agreed yet, so nothing was sent
+  await allow(page)
+  await expect(page.getByText('The assistant is allowed')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('settings-ai.png'), fullPage: true })
+
+  await go(page, '/ask')
+  await page.getByRole('textbox', { name: 'Your question' }).fill('Ravi paid 2,000 today by UPI')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByText('The payment is filled in. Check it, then save it.')).toBeVisible()
+  const card = page.getByRole('region', { name: '₹2,000 received from Ravi' })
+  await expect(card).toContainText('Not saved yet.')
+  await page.screenshot({ path: info.outputPath('ask-draft.png'), fullPage: true })
+  await fitsTheScreen(page)
+  await card.getByRole('button', { name: 'Check and save' }).click()
+  await expect(sheet(page).getByLabel('Amount received (₹)')).toHaveValue('2,000')
+  await expect(sheet(page).getByLabel('How was it paid?')).toHaveValue('upi')
+  await sheet(page).getByRole('button', { name: 'Save payment' }).click()
+  await expect(card.getByText('Saved')).toBeVisible()
+  await expect(card.getByRole('button')).toHaveCount(0) // it cannot be saved twice
+
+  // Stopping gives the question back.
+  await page.getByRole('textbox', { name: 'Your question' }).fill('a slow one')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Your question' })).toHaveValue('a slow one')
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
+
+  // The same from New, anywhere in the app.
+  await page.getByRole('button', { name: 'New', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('button', { name: 'Record a payment' }).click()
+  await page.getByRole('textbox', { name: 'Say or type the payment' }).fill('Ravi paid 1,500 today')
+  await page.screenshot({ path: info.outputPath('say-payment.png') })
+  await sheet(page).getByRole('button', { name: 'Send' }).click()
+  await expect(sheet(page).getByLabel('Amount received (₹)')).toHaveValue('1,500')
+  await sheet(page).getByRole('button', { name: 'Save payment' }).click()
+  await expect(page.getByText('₹1,500 from Ravi saved')).toBeVisible()
+  expect(bodies.length).toBeGreaterThan(1)
+  for (const secret of ['Ravi', 'Gold Bank']) expect(bodies.join('\n'), secret).not.toContain(secret)
+
+  await settings(page, 'assistant')
+  await page.getByRole('button', { name: 'Turn off' }).click()
+  await expect(page.getByText('Turned off. Nothing goes to an AI any more.')).toBeVisible()
+  bodies.length = 0
+  expect([(await direct()).status(), bodies.length]).toEqual([403, 0])
+  await go(page, '/ask')
+  await expect(page.getByRole('heading', { name: 'Before an AI answers you' })).toBeVisible()
+  waiting.forEach((response) => response.end())
+  ai.close()
+})
+
 test('ask for Pro, and get it once approved', async ({ page }, info) => {
   const email = account('pro')
   await signIn(page, email)
@@ -146,6 +256,7 @@ test('ask for Pro, and get it once approved', async ({ page }, info) => {
   await expect(page.getByText(/^Requested on /)).toBeVisible()
   query(`update public.pro_requests set approved_at = now() where owner_id = (select id from auth."user" where email = '${email}')`)
   await page.reload()
+  await allow(page)
   await expect(page.getByRole('textbox', { name: 'Your question' })).toBeVisible()
   await settings(page, 'assistant')
   await expect(page.getByText('Pro is on')).toBeVisible()

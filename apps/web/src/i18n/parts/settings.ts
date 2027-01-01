@@ -3,6 +3,12 @@ import { words } from '../words'
 /** Settings: the list of sections, and the lender's own details. */
 export const settings = words({
   en: {
+    emailOrPhone: 'Email or phone number',
+    enterEmailOrPhone: 'Type your email address, or your whole phone number.',
+    accountSuspended: 'This account is suspended. If you think this is a mistake, write to us: the address is on the help page.',
+    phoneSignIn: 'You can also sign in with it. We never send anything to it.',
+    phoneWrong: 'Check the phone number. Write it with its country code, like +91 98765 43210.',
+
     business: 'Your lending',
     businessHint: 'Shown on statements and receipts you give people. All of it is optional except the country.',
     businessList: 'Name on statements, country, broken months',
@@ -23,7 +29,7 @@ export const settings = words({
     licenceUntil: 'Licence valid until (optional)',
     licenceHint: 'Many places ask people who lend money to hold a licence. Check the rules where you live.',
 
-    whereYouLend: 'Where you lend',
+    whereYouLend: 'Country and time',
     timeZone: 'Time zone',
     timeZoneHint: 'Decides when a new day starts.',
     countryChange: 'Changing the country changes only the currency sign. It does not convert amounts.',
@@ -44,6 +50,12 @@ export const settings = words({
     downloadAllHint: 'Your whole book in one file that other programs can read. Photos and proofs are not in it.',
   },
   te: {
+    emailOrPhone: 'ఈమెయిల్ లేదా ఫోన్ నంబర్',
+    enterEmailOrPhone: 'మీ ఈమెయిల్ లేదా పూర్తి ఫోన్ నంబర్ రాయండి.',
+    accountSuspended: 'ఈ ఖాతా నిలిపివేయబడింది. ఇది పొరపాటు అనిపిస్తే మాకు రాయండి: చిరునామా సహాయం పేజీలో ఉంది.',
+    phoneSignIn: 'దీనితో కూడా సైన్ ఇన్ అవ్వవచ్చు. మేము దీనికి ఏమీ పంపము.',
+    phoneWrong: 'ఫోన్ నంబర్ చూసుకోండి. దేశం కోడ్‌తో రాయండి, ఇలా: +91 98765 43210.',
+
     business: 'మీ అప్పుల వ్యవహారం',
     businessHint: 'మీరు ఇచ్చే స్టేట్‌మెంట్లు, రసీదుల మీద ఇవి కనిపిస్తాయి. దేశం తప్ప మిగతావన్నీ ఐచ్ఛికం.',
     businessList: 'స్టేట్‌మెంట్ మీద పేరు, దేశం, పూర్తికాని నెలలు',
@@ -64,7 +76,7 @@ export const settings = words({
     licenceUntil: 'లైసెన్స్ ఎప్పటి వరకు (ఐచ్ఛికం)',
     licenceHint: 'అప్పులు ఇచ్చేవారికి చాలా చోట్ల లైసెన్స్ కావాలి. మీ ప్రాంతంలోని నియమాలు చూసుకోండి.',
 
-    whereYouLend: 'మీరు అప్పులు ఇచ్చే చోటు',
+    whereYouLend: 'దేశం, సమయం',
     timeZone: 'టైమ్ జోన్',
     timeZoneHint: 'కొత్త రోజు ఎప్పుడు మొదలవుతుందో దీన్ని బట్టి ఉంటుంది.',
     countryChange: 'దేశం మారిస్తే కరెన్సీ గుర్తు మాత్రమే మారుతుంది. మొత్తాలు మారవు.',
@@ -85,6 +97,12 @@ export const settings = words({
     downloadAllHint: 'మీ పుస్తకం మొత్తం, ఇతర ప్రోగ్రామ్‌లు చదవగల ఒకే ఫైల్‌లో. ఫోటోలు, రుజువులు ఇందులో ఉండవు.',
   },
   hi: {
+    emailOrPhone: 'ईमेल या फ़ोन नंबर',
+    enterEmailOrPhone: 'अपना ईमेल या पूरा फ़ोन नंबर लिखें।',
+    accountSuspended: 'यह खाता रोक दिया गया है। अगर यह ग़लती लगे, तो हमें लिखें: पता मदद वाले पेज पर है।',
+    phoneSignIn: 'इससे भी साइन इन कर सकते हैं। हम इस पर कभी कुछ नहीं भेजते।',
+    phoneWrong: 'फ़ोन नंबर जाँचें। उसे देश के कोड के साथ लिखें, जैसे +91 98765 43210।',
+
     business: 'आपका लेन-देन',
     businessHint: 'यह आपके दिए स्टेटमेंट और रसीदों पर दिखता है। देश के अलावा सब वैकल्पिक है।',
     businessList: 'स्टेटमेंट पर नाम, देश, अधूरा महीना',
@@ -105,7 +123,7 @@ export const settings = words({
     licenceUntil: 'लाइसेंस कब तक मान्य (वैकल्पिक)',
     licenceHint: 'कई जगह उधार देने वालों को लाइसेंस लेना पड़ता है। अपने इलाके के नियम देख लें।',
 
-    whereYouLend: 'आप कहाँ उधार देते हैं',
+    whereYouLend: 'देश और समय',
     timeZone: 'टाइम ज़ोन',
     timeZoneHint: 'इससे तय होता है कि नया दिन कब शुरू होता है।',
     countryChange: 'देश बदलने से सिर्फ़ मुद्रा का चिह्न बदलता है। रकम नहीं बदलती।',

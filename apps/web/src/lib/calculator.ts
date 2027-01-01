@@ -31,3 +31,15 @@ export function calculate(expression: string): number {
   if (!Number.isFinite(value)) throw new Error('That divides by zero')
   return Math.round(value * 100) / 100
 }
+
+const plainDigits = (text: string) => text.replace(/[०-९౦-౯]/g, (digit) => String((digit.charCodeAt(0) & 15) - 6))
+const units: [RegExp, number][] = [[/^(k|thousand|వే|हज)/i, 1e3], [/^(la|లక్ష|ला)/i, 1e5], [/^million/i, 1e6], [/^(cr|కోట|कर)/i, 1e7]]
+const amounts = new RegExp(`(\\p{Sc}\\s*)?(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(k(?![\\p{L}])|thousand|lakh|lac|crore|million|${'వేల|లక్ష|కోట|हज़ार|हजार|लाख|करोड़|करोड'.normalize()}))?`, 'giu')
+/** Every number in a text, as people write them: ₹1,00,000, 1.5 lakh, 5k, 5 వేలు. `slack` is how far rounding may have moved it. */
+export function numbersIn(text: string) {
+  return [...plainDigits(text).normalize().matchAll(amounts)].map(([shown, currency, digits, unit]) => {
+    const times = units.find(([word]) => word.test(unit ?? ''))?.[1] ?? 1
+    const decimals = /\.(\d+)$/.exec(digits!)?.[1]!.length ?? 0
+    return { shown: shown.trim(), value: Number(digits!.replaceAll(',', '')) * times, slack: (0.5 * times) / 10 ** decimals, small: !currency && times === 1 }
+  })
+}

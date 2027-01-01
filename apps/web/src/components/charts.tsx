@@ -1,10 +1,9 @@
 'use client'
 import { useI18n } from '@/i18n'
 import type { MonthPoint } from '@/lib/book'
-import { formatPaise } from '@/lib/money'
+import { formatCount, formatPaise, shortAmount, shortCount } from '@/lib/money'
 
 type Series = { key: 'collected' | 'paid' | 'lent' | 'owed'; side: 'lent' | 'owe'; name: string }
-const compact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
 
 /** The next round number that keeps the tallest value on the chart: 1, 2, 4, 6, 8 or 10 of its power of ten. */
 function ceiling(max: number) {
@@ -29,7 +28,7 @@ export function MonthChart({ title, points, series, shape, years }: { title: str
 
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-xs text-ink-soft">
         <div aria-hidden className="relative w-10 text-right tabular-nums">
-          {[0, 50, 100].map((p) => <span key={p} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${p}%` }}>{compact.format((top * p) / 10_000)}</span>)}
+          {[0, 50, 100].map((p) => <span key={p} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${p}%` }}>{shortAmount((top * p) / 100)}</span>)}
         </div>
         <div className="relative h-48">
           {[0, 50, 100].map((p) => <span key={p} aria-hidden className="absolute inset-x-0 border-t border-line" style={{ bottom: `${p}%` }} />)}
@@ -65,6 +64,45 @@ export function MonthChart({ title, points, series, shape, years }: { title: str
             <tbody>{points.map((p) => <tr key={p.month} className="border-b border-line last:border-0"><th scope="row" className="py-2 text-left font-normal">{month(p.month, 'long')}</th>{series.map((s) => <td key={s.key} className="py-2 text-right tabular-nums">{formatPaise(p[s.key])}</td>)}</tr>)}</tbody>
           </table>
         </div>
+      </details>
+    </figure>
+  )
+}
+
+/** One count for each day, as columns. Pointing at a day shows it; the table below has all of them. */
+export function DayChart({ title, days }: { title: string; days: { day: string; count: number }[] }) {
+  const { t, day } = useI18n()
+  const top = ceiling(Math.max(...days.map(({ count }) => count), 2)) // so that the middle line is a whole number too
+  return (
+    <figure className="panel grid min-w-0 content-start gap-5">
+      <figcaption><h2 className="panel-title">{title}</h2></figcaption>
+      <div aria-hidden className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-xs text-ink-soft">
+        <div className="relative w-8 text-right tabular-nums">
+          {[0, 50, 100].map((p) => <span key={p} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${p}%` }}>{shortCount((top * p) / 100)}</span>)}
+        </div>
+        <div className="relative h-36">
+          {[0, 50, 100].map((p) => <span key={p} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${p}%` }} />)}
+          <div className="absolute inset-0 flex">
+            {days.map((one, i) => (
+              <div key={one.day} className="group relative flex h-full flex-1 items-end justify-center rounded-sm hover:bg-ink/4">
+                <span className="w-[65%] max-w-3.5 rounded-t bg-mark" style={{ height: `${(one.count / top) * 100}%`, minHeight: one.count > 0 ? 2 : 0 }} />
+                <span className={`pointer-events-none invisible absolute bottom-full z-10 mb-1 grid w-max gap-1 rounded-control bg-vault px-3 py-2 text-sm text-white shadow-lg ring-1 ring-white/10 group-hover:visible ${i < days.length / 2 ? 'left-0' : 'right-0'}`}>
+                  <span className="text-white/75">{day(one.day)}</span><strong className="font-semibold tabular-nums">{formatCount(one.count)}</strong>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <span />
+        <div className="flex justify-between pt-2"><span>{day(days[0]!.day)}</span><span>{day(days.at(-1)!.day)}</span></div>
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-ink-soft hover:text-ink">{t('seeNumbers')}</summary>
+        <table className="mt-3 w-full">
+          <caption className="sr-only">{title}</caption>
+          <thead><tr className="border-b border-line text-left text-ink-soft"><th className="py-2 font-medium">{t('dayColumn')}</th><th className="py-2 text-right font-medium">{t('countColumn')}</th></tr></thead>
+          <tbody>{days.toReversed().map((one) => <tr key={one.day} className="border-b border-line last:border-0"><th scope="row" className="py-2 text-left font-normal">{day(one.day)}</th><td className="py-2 text-right tabular-nums">{formatCount(one.count)}</td></tr>)}</tbody>
+        </table>
       </details>
     </figure>
   )

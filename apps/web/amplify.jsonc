@@ -15,7 +15,8 @@
       "emailAndPassword": {
         "enabled": true,
         "requireEmailVerification": true
-      }
+      },
+      "trustedOrigins": ["https://localhost", "capacitor://localhost"]
     }
   }
 }

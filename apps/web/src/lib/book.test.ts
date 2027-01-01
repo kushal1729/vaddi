@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { buildBook, type Raw } from './book'
 import { bankRow, entry, lentRow, person, rawBook } from './sample-book'
 
@@ -106,6 +106,14 @@ it('stops a closed loan on its last day, and lets go of what was left', () => {
   expect(book.history[0]).toMatchObject({ what: 'closed', cashIn: null, amount: 100_00 })
 })
 
+it('counts what was let go by the lender’s own rule for a broken month, as the closing form did', () => {
+  const r = raw()
+  r.closings = [{ id: 'c1', owner_id: 'me', loan_id: 'l1', bank_loan_id: null, reason: 'settled', closed_on: '2026-05-05', note: null, created_at: '' }]
+  expect(buildBook(r, '2026-06-01').lent[0]!.letGo).toBe(LAKH + 7_333_33)
+  r.lender = { owner_id: 'me', country: 'IN', time_zone: 'Asia/Kolkata', broken_month: 'full' } as typeof r.lender
+  expect(buildBook(r, '2026-06-01').lent[0]!.letGo).toBe(LAKH + 8_000_00)
+})
+
 it('counts money lost as gone, and holds the person’s score down', () => {
   const r = raw()
   r.closings = [{ id: 'c1', owner_id: 'me', loan_id: 'l1', bank_loan_id: null, reason: 'written_off', closed_on: '2026-05-15', note: null, created_at: '' }]
@@ -129,4 +137,19 @@ it('charges the new vaddi from the day it changed', () => {
   r.rates = [{ id: 'r1', owner_id: 'me', loan_id: 'l1', bank_loan_id: null, annual_bps: 1200, changed_on: '2026-03-15', created_at: '' }]
   expect(buildBook(r, '2026-03-14').lent[0]).toMatchObject({ rate: 2400, monthly: 2_000_00 })
   expect(buildBook(r, '2026-04-15').lent[0]).toMatchObject({ rate: 1200, monthly: 1_000_00, vaddiOut: 5_000_00 })
+})
+
+it('leaves out a loan it cannot work out, says so, and still opens the rest', () => {
+  const complaint = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const r = raw()
+  const good = buildBook(r, '2026-04-01')
+  r.borrowers.push(person('asha'))
+  r.loans.push(lentRow('l2', 'asha', { ends_on: '20266-01-01' }), lentRow('l3', 'asha', { start_date: 'infinity' }), lentRow('l4', 'asha', { principal_paise: 0.5 }))
+  r.bankLoans.push(bankRow('odd', { first_due_on: '20266-01-01' }))
+  r.links.push({ loan_id: 'l2', bank_loan_id: 'gold', owner_id: 'me', amount_paise: 1 }, { loan_id: 'l1', bank_loan_id: 'odd', owner_id: 'me', amount_paise: 1 })
+  const book = buildBook(r, '2026-04-01')
+  expect(book.leftOut).toEqual([{ id: 'l2', name: 'Asha' }, { id: 'l3', name: 'Asha' }, { id: 'l4', name: 'Asha' }, { id: 'odd', name: 'Gold Bank' }])
+  expect([book.totals, book.items, book.history, book.months]).toEqual([good.totals, good.items, good.history, good.months])
+  expect(good.leftOut).toEqual([])
+  complaint.mockRestore()
 })

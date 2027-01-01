@@ -6,6 +6,7 @@ import { MonthChart } from '@/components/charts'
 import { Bar, DueChip, Heading, HistoryList, loanHref, Portrait, type Side } from '@/components/parts'
 import { RecordButton } from '@/components/payment'
 import { useI18n } from '@/i18n'
+import { ageing, toCollect } from '@/lib/alerts'
 import { formatPaise } from '@/lib/money'
 
 export default function Overview() {
@@ -21,7 +22,7 @@ export default function Overview() {
         <h2 id="month" className="text-xl font-semibold">{t('thisMonth')}</h2>
         <div className="grid items-start gap-6 @4xl:grid-cols-2">
           <DuePanel side="lent" />
-          <DuePanel side="owe" />
+          <div className="grid gap-6"><DuePanel side="owe" /><LateByAge /></div>
         </div>
       </section>
       <div className="grid items-start gap-6 @4xl:grid-cols-2">
@@ -91,6 +92,7 @@ function Vault() {
   )
 }
 
+const SHOWN = 5
 /** One side's month: how much is done, and who or what is next, late ones first. */
 function DuePanel({ side }: { side: Side }) {
   const { t } = useI18n()
@@ -117,7 +119,7 @@ function DuePanel({ side }: { side: Side }) {
           <h4 className="font-semibold">{t(isLent ? 'collectNow' : 'payNow')}</h4>
           {items.length === 0 ? <p className="mt-2 text-ink-soft">{t(isLent ? 'nothingToCollect' : 'nothingToPay')}</p> : (
             <ul className="divide-y divide-line">
-              {items.map((item) => (
+              {items.slice(0, SHOWN).map((item) => (
                 <li key={item.id + item.what} className="relative -mx-5 flex items-center gap-4 px-5 py-4 transition-colors hover:bg-paper sm:-mx-6 sm:px-6">
                   <span className="@max-sm:hidden"><Portrait side={side} name={item.name} photo={item.photo} /></span>
                   <span className="grid min-w-0 grow justify-items-start gap-1.5">
@@ -132,8 +134,36 @@ function DuePanel({ side }: { side: Side }) {
               ))}
             </ul>
           )}
+          {items.length > SHOWN && <Link href={isLent ? '/collect' : '/calendar'} className="link mt-3 inline-block">{t('seeAllDue', { count: items.length })}</Link>}
         </div>
       )}
+    </section>
+  )
+}
+
+/** Everything late, by how long it has waited. The older it is, the harder it is to get back. */
+function LateByAge() {
+  const { t } = useI18n()
+  const { book } = useBook()
+  const ages = ageing(toCollect(book), book.today)
+  if (!ages.some(Boolean)) return null
+  const labels = [t('ageUpTo', { days: 30 }), t('ageBetween', { from: 31, to: 60 }), t('ageBetween', { from: 61, to: 90 }), t('ageOver', { days: 90 })]
+  const shade = (i: number) => `color-mix(in oklab, var(--color-late) ${25 * (i + 1)}%, var(--color-late-tint))`
+  return (
+    <section aria-labelledby="ages" className="panel grid gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <h3 id="ages" className="panel-title">{t('lateByAge')}</h3>
+        <Link href="/collect" className="link">{t('collections')}</Link>
+      </div>
+      <span aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full">{ages.map((amount, i) => amount > 0 && <span key={i} className="min-w-1" style={{ flexGrow: amount, background: shade(i) }} />)}</span>
+      <dl className="grid gap-x-6 gap-y-2 @md:grid-cols-2">
+        {ages.map((amount, i) => (
+          <div key={i} className="flex items-baseline gap-2.5">
+            <dt className="flex grow items-baseline gap-2.5 text-ink-soft"><span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: shade(i) }} />{labels[i]}</dt>
+            <dd className="amount">{formatPaise(amount)}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }

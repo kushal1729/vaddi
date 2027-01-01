@@ -1,8 +1,10 @@
 import { lookOf } from '@/lib/place'
 import { en } from './en'
 import { hi } from './hi'
+import { admin } from './parts/admin'
 import { assistant } from './parts/assistant'
 import { book } from './parts/book'
+import { bring } from './parts/bring'
 import { collect } from './parts/collect'
 import { device } from './parts/device'
 import { legal } from './parts/legal'
@@ -15,11 +17,11 @@ import { te } from './te'
  * Every word people read, for screens and for the server. A feature's words live in their own file in parts/.
  * To add a language: give it en.ts's keys, add it to each file in parts/, and list it here twice.
  */
-export const parts = { book, settings, people, reports, collect, assistant, device, legal }
+export const parts = { book, bring, settings, people, reports, collect, assistant, device, legal, admin }
 export const all = {
-  en: { ...en, ...book.en, ...settings.en, ...people.en, ...reports.en, ...collect.en, ...assistant.en, ...device.en, ...legal.en },
-  te: { ...te, ...book.te, ...settings.te, ...people.te, ...reports.te, ...collect.te, ...assistant.te, ...device.te, ...legal.te },
-  hi: { ...hi, ...book.hi, ...settings.hi, ...people.hi, ...reports.hi, ...collect.hi, ...assistant.hi, ...device.hi, ...legal.hi },
+  en: { ...en, ...book.en, ...bring.en, ...settings.en, ...people.en, ...reports.en, ...collect.en, ...assistant.en, ...device.en, ...legal.en, ...admin.en },
+  te: { ...te, ...book.te, ...bring.te, ...settings.te, ...people.te, ...reports.te, ...collect.te, ...assistant.te, ...device.te, ...legal.te, ...admin.te },
+  hi: { ...hi, ...book.hi, ...bring.hi, ...settings.hi, ...people.hi, ...reports.hi, ...collect.hi, ...assistant.hi, ...device.hi, ...legal.hi, ...admin.hi },
 }
 export const languages = { en: 'English', te: 'తెలుగు', hi: 'हिन्दी' } satisfies Record<keyof typeof all, string>
 export type Lang = keyof typeof all

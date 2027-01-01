@@ -1,5 +1,4 @@
-import { createServerAdmin } from '@aws-amplifygen3/auth-js/server'
-import { answering, bearer, forUser } from '@/lib/server'
+import { accounts, answering, asServer, bearer, bodyOf, forUser, tryPassword } from '@/lib/server'
 
 /** Who a token belongs to. The backend checks the token first, so what it says can be believed. */
 async function callerOf(request: Request) {
@@ -13,21 +12,18 @@ async function callerOf(request: Request) {
  * The backend has no endpoint for this, so the server does it, and only for someone who is signed in to that account and knows its password.
  */
 export const POST = answering(async (request) => {
-  const { email, password } = (await request.json().catch(() => ({}))) as Record<string, unknown>
-  if (typeof email !== 'string' || typeof password !== 'string') return Response.json({}, { status: 400 })
+  const { password } = await bodyOf(request)
+  if (typeof password !== 'string') return Response.json({}, { status: 400 })
   const caller = await callerOf(request)
   if (!caller) return Response.json({}, { status: 401 })
-  const url = process.env.AMPLIFY_BACKEND_URL!
-  const signIn = await fetch(`${url}/auth/sign-in/email`, {
-    method: 'POST',
-    headers: { apikey: process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY!, 'content-type': 'application/json', origin: new URL(url).origin },
-    body: JSON.stringify({ email, password }),
-    cache: 'no-store',
-  })
-  const answer = await signIn.json().catch(() => ({}))
-  if (!signIn.ok) return Response.json({ code: answer.code }, { status: signIn.status })
-  if (answer.user?.id !== caller) return Response.json({}, { status: 403 })
-  const { error } = await createServerAdmin({ baseUrl: `${url}/auth` }).deleteUser({ userId: caller })
+  // The address comes from the account, never from the request: otherwise this would be a place to try passwords on other people's accounts.
+  const email = (await accounts().getUser({ id: caller })).data.user?.email
+  if (!email) return Response.json({}, { status: 500 })
+  const signIn = await tryPassword(email, password)
+  if (signIn.status !== 200) return Response.json({ code: signIn.code }, { status: signIn.status })
+  if (signIn.userId !== caller) return Response.json({}, { status: 403 })
+  await asServer().rpc('count_rows') // without it, erasing a book that was just brought in can take minutes
+  const { error } = await accounts().deleteUser({ userId: caller })
   if (!error) return Response.json({})
   console.error('Account not deleted:', error.message)
   return Response.json({}, { status: 500 })

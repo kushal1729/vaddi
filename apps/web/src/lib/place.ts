@@ -10,9 +10,12 @@ export const countries: Record<string, [currency: string, phone: string]> = {
   RO: ['RON', '40'], SA: ['SAR', '966'], SE: ['SEK', '46'], SG: ['SGD', '65'], TH: ['THB', '66'], TR: ['TRY', '90'], TZ: ['TZS', '255'], UG: ['UGX', '256'],
   US: ['USD', '1'], VN: ['VND', '84'], ZA: ['ZAR', '27'], ZM: ['ZMW', '260'],
 }
-const lakhs = new Set(['IN', 'PK', 'BD', 'NP', 'BT']) // 1,00,000
+export const lakhs = new Set(['IN', 'PK', 'BD', 'NP', 'BT']) // 1,00,000
 
-type Place = { country: string; time_zone: string }
+/** As far ahead as a date can go. The database refuses a later one. */
+export const LAST_DAY = '2199-12-31'
+
+export type Place = { country: string; time_zone: string }
 /** A first guess from this device. The owner confirms it before the first amount is entered. */
 export function guessPlace(): Place {
   const time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC'
@@ -23,8 +26,11 @@ export function guessPlace(): Place {
 /** The point is always the decimal mark, so what is shown can also be typed. */
 function look(country: string) {
   const [currency, phone] = countries[country] ?? countries.IN!
-  const money = new Intl.NumberFormat(lakhs.has(country) ? 'en-IN' : 'en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2, trailingZeroDisplay: 'stripIfInteger' })
-  return { money, phone, symbol: money.formatToParts(0).find((part) => part.type === 'currency')!.value, example: lakhs.has(country) ? '1,00,000' : '100,000' }
+  const locale = lakhs.has(country) ? 'en-IN' : 'en-US'
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2, trailingZeroDisplay: 'stripIfInteger' })
+  const short = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: 1 })
+  const count = new Intl.NumberFormat(locale), shortCount = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+  return { money, short, count, shortCount, phone, symbol: money.formatToParts(0).find((part) => part.type === 'currency')!.value, example: lakhs.has(country) ? '1,00,000' : '100,000' }
 }
 const looks = new Map<string, ReturnType<typeof look>>()
 let here: Place

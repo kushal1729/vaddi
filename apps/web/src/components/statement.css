@@ -1,0 +1,93 @@
+/* Tables of figures, and what the report and the statements look like on paper. */
+.figures {
+  width: 100%;
+  font-size: 0.875rem;
+}
+.figures :is(th, td) {
+  padding: 0.625rem 0 0.625rem 1rem;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+.figures :is(th, td):first-child {
+  padding-left: 0;
+}
+.figures .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.figures thead th {
+  border-bottom: 1px solid var(--color-edge);
+  color: var(--color-ink-soft);
+  vertical-align: bottom;
+}
+.figures tbody tr {
+  border-bottom: 1px solid var(--color-line);
+}
+.figures tbody th {
+  font-weight: 500;
+}
+.figures tbody .number {
+  white-space: nowrap;
+}
+.figures .total :is(th, td) {
+  border-top: 1px solid var(--color-edge);
+  font-weight: 600;
+}
+.figures tr:last-child {
+  border-bottom: 0;
+}
+
+@page {
+  size: A4;
+  margin: 14mm 14mm 16mm;
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 8pt system-ui, sans-serif;
+    color: #596080;
+  }
+}
+@media print {
+  /* Doubled, to win over the theme and the text size a person has chosen. */
+  :root:root {
+    color-scheme: light;
+    font-size: 10pt;
+  }
+  body {
+    background: #fff;
+  }
+  .panel {
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .vault {
+    border-radius: 0;
+    background: none;
+    color: var(--color-ink);
+  }
+  .vault * {
+    border-color: var(--color-line);
+    background: none;
+    color: inherit;
+  }
+  .vault dl > * {
+    border: 0;
+    padding-inline: 0;
+  }
+  .vault > svg {
+    display: none;
+  }
+  h2, h3 {
+    break-after: avoid;
+  }
+  .figures tr, .whole {
+    break-inside: avoid;
+  }
+  .figures :is(th, td) {
+    padding: 0.4rem 0 0.4rem 0.75rem;
+  }
+  .figures a {
+    text-decoration: none;
+  }
+}

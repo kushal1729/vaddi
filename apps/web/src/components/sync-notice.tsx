@@ -1,5 +1,6 @@
 'use client'
 import { CloudOff, CloudUpload, TriangleAlert } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 import { Say, useI18n } from '@/i18n'
 import { explain, type Waiting } from '@/lib/changes'
@@ -8,14 +9,14 @@ import { formatPaise } from '@/lib/money'
 import { useBookState } from './book-provider'
 import { useSubmit } from './use-submit'
 
-/** What this device knows that the account does not yet, and entries the account refused. */
+/** What this device knows that the account does not yet, entries the account refused, and loans no figure can be shown for. */
 export function SyncNotice() {
-  const { t, lang } = useI18n()
+  const { t, moment } = useI18n()
   const { book, at, trouble, waiting, refresh } = useBookState()
   const send = useSubmit(refresh)
   const refused = waiting.filter((item) => item.problem)
   const unsent = waiting.length - refused.length
-  const when = at && new Date(at).toLocaleString(`${lang}-IN-u-nu-latn`, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+  const when = at && moment(at)
   return (
     <>
       {book && (trouble === 'offline' || unsent > 0) && (
@@ -27,6 +28,12 @@ export function SyncNotice() {
           </p>
           <form onSubmit={send.onSubmit}><button className="link text-late!" disabled={send.busy}>{t(unsent > 0 ? 'sendNow' : 'tryAgain')}</button></form>
         </div>
+      )}
+      {book && book.leftOut.length > 0 && (
+        <section role="alert" className="grid gap-2 rounded-control bg-owe-tint p-4">
+          <h2 className="font-semibold text-owe">{t('leftOutTitle', { names: book.leftOut.map((loan) => loan.name).join(', ') })}</h2>
+          <p>{t('leftOutText')} <Link href="/support" className="link">{t('helpPage')}</Link></p>
+        </section>
       )}
       {refused.length > 0 && (
         <section role="alert" className="grid gap-3 rounded-control bg-owe-tint p-4">

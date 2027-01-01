@@ -176,9 +176,15 @@
     @apply grid content-start gap-1.5 leading-snug font-medium;
   }
   .field :is(input, select) {
-    @apply h-11 w-full rounded-control border border-edge bg-surface px-3.5 pt-[0.34em] text-base font-normal text-ink transition-shadow placeholder:text-edge;
+    @apply h-11;
   }
-  .field :is(input, select):focus-visible {
+  .field :is(input, select, textarea) {
+    @apply w-full rounded-control border border-edge bg-surface px-3.5 pt-[0.34em] text-base font-normal text-ink transition-shadow placeholder:text-edge;
+  }
+  .field textarea {
+    @apply py-2.5;
+  }
+  .field :is(input, select, textarea):focus-visible {
     @apply border-ink outline-none;
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-ink) 18%, transparent);
   }

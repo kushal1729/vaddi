@@ -1,25 +1,30 @@
 'use client'
-import { Bell, ChevronRight, Database, Landmark, Languages, LifeBuoy, LockKeyhole, LogOut, MessageCircleQuestionMark, Monitor, Moon, Sun, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, ChevronRight, Database, FileUp, Landmark, Languages, LifeBuoy, LockKeyhole, LogOut, MessageCircleQuestionMark, Monitor, Moon, Sun, UserRound, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { callServer } from '@/components/ai-access'
 import { AssistantSettings, ConnectionSettings } from '@/components/ai-settings'
-import { AlertSettings } from '@/components/alert-settings'
+import { AlertSettings, stopAlertsElsewhere } from '@/components/alert-settings'
 import { AppLockSettings } from '@/components/app-lock'
 import { useBook } from '@/components/book-provider'
 import { DownloadRecords } from '@/components/download-records'
 import { check } from '@/components/gate'
 import { Help } from '@/components/help'
 import { LenderSettings } from '@/components/lender-settings'
-import { Choices, Heading } from '@/components/parts'
+import { Choices, Facts, Heading } from '@/components/parts'
+import { PhoneAlerts } from '@/components/phone'
+import { PhotoButton } from '@/components/photo-button'
 import { Sheet } from '@/components/sheet'
 import { LeaveWaiting } from '@/components/shell'
 import { useSignOut } from '@/components/sync-notice'
 import { text, useSubmit } from '@/components/use-submit'
 import { language, languages, Say, useI18n, type Key, type Lang } from '@/i18n'
 import { backend, loadRaw } from '@/lib/backend'
+import { sure } from '@/lib/changes'
 import { textSize, theme } from '@/lib/device-setting'
+import { inApp } from '@/lib/native'
+import { fullPhone } from '@/lib/place'
 import { saveFile } from '@/lib/save-file'
 
 const themes: Record<(typeof theme.options)[number], { label: Key; icon: LucideIcon }> = {
@@ -37,7 +42,7 @@ const sizes: Record<(typeof textSize.options)[number], { label: Key; sample: str
 const sections = {
   profile: { label: 'personalInfo', about: 'personalInfoHint', icon: UserRound, show: Profile },
   business: { label: 'business', about: 'businessList', icon: Landmark, show: () => <Panel name="business" about="businessHint"><LenderSettings /></Panel> },
-  alerts: { label: 'alertsTitle', about: 'alertsHint', icon: Bell, show: () => <Panel name="alertsTitle" about="alertsHint"><AlertSettings /></Panel> },
+  alerts: { label: 'alertsTitle', about: 'alertsHint', icon: Bell, show: () => <Panel name="alertsTitle" about="alertsHint">{inApp ? <PhoneAlerts /> : <AlertSettings />}</Panel> },
   display: { label: 'languageAndDisplay', about: 'languageAndDisplayHint', icon: Languages, show: Display },
   assistant: {
     label: 'assistantAndApps', about: 'assistantAndAppsHint', icon: MessageCircleQuestionMark,
@@ -92,7 +97,7 @@ function Panel({ name, about, children }: { name: Key; about: Key; children: Rea
   return (
     <section aria-labelledby={name} className="panel grid gap-5">
       <div>
-        <h2 id={name} className="panel-title">{t(name)}</h2>
+        <h2 id={name} className={`panel-title ${Object.values(sections).some((section) => section.label === name) ? '@max-4xl/page:hidden' : ''}`}>{t(name)}</h2>
         <p className="hint mt-1">{t(about)}</p>
       </div>
       <div className="grid min-w-0 content-start gap-6">{children}</div>
@@ -102,18 +107,33 @@ function Panel({ name, about, children }: { name: Key; about: Key; children: Rea
 
 function Profile() {
   const { t } = useI18n()
-  const { owner, renamed, notify } = useBook()
+  const { owner, book, renamed, refresh, notify } = useBook()
+  const saved = book.account.phone
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const name = text(form, 'name')
-    check((await backend().auth.updateUser({ name })).error)
-    renamed(name)
+    const phone = text(form, 'phone') ? fullPhone(text(form, 'phone')) : null
+    if (phone && !/^[1-9]\d{7,14}$/.test(phone)) throw new Say('phoneWrong')
+    if (phone !== saved) {
+      const phones = backend().from('sign_in_phones')
+      await sure(!phone ? phones.delete().eq('owner_id', owner.id) : saved ? phones.update({ phone }).eq('owner_id', owner.id) : phones.insert({ phone }))
+      await refresh()
+    }
+    if (name !== owner.name) {
+      check((await backend().auth.updateUser({ name })).error)
+      renamed(name)
+    }
     notify(t('saved'))
   })
   return (
     <Panel name="personalInfo" about="personalInfoHint">
+      <PhotoButton personId={null} name={owner.name} photo={book.ownPhoto} />
       <form onSubmit={onSubmit} className="grid gap-5">
         <label className="field">{t('yourName')}<input name="name" required pattern=".*\S.*" maxLength={100} autoComplete="name" defaultValue={owner.name} /></label>
-        <label className="field">{t('email')}<input value={owner.email} readOnly aria-describedby="email-fixed" className="bg-paper! text-ink-soft!" /><span id="email-fixed" className="hint">{t('emailFixed')}</span></label>
+        <label className="field">{t('phoneOptional')}
+          <input key={saved} name="phone" type="tel" maxLength={25} autoComplete="tel" defaultValue={saved ? `+${saved}` : ''} aria-describedby="phone-use" />
+          <span id="phone-use" className="hint">{t('phoneSignIn')}</span>
+        </label>
+        <div className="border-t border-line pt-5"><Facts rows={[[t('email'), owner.email]]} /><p className="hint mt-1">{t('emailFixed')}</p></div>
         {error && <p role="alert" className="error">{error}</p>}
         <button className="button justify-self-start" disabled={busy}>{t('saveChanges')}</button>
       </form>
@@ -147,6 +167,7 @@ function Security() {
   const [open, setOpen] = useState(false)
   const others = useSubmit(async () => {
     check((await backend().auth.revokeOtherSessions()).error)
+    await stopAlertsElsewhere()
     notify(t('othersSignedOut'))
   })
   return (
@@ -170,10 +191,14 @@ function YourData() {
   const [open, setOpen] = useState(false)
   const all = useSubmit(async () => {
     const file = new Blob([JSON.stringify({ name: owner.name, email: owner.email, ...await loadRaw() }, null, 1)], { type: 'application/json' })
-    saveFile(file, `vaddi-${book.today}.json`)
+    await saveFile(file, `vaddi-${book.today}.json`)
   })
   return (
     <Panel name="yourData" about="yourDataHint">
+      <div className="grid justify-items-start gap-3">
+        <Link href="/import" className="button quiet"><FileUp aria-hidden size={18} />{t('bringIn')}</Link>
+        <p className="hint">{t('bringInHint')}</p>
+      </div>
       <div className="grid justify-items-start gap-3">
         <DownloadRecords items={book.history} />
         <p className="hint">{t('downloadHint')}</p>
@@ -187,7 +212,7 @@ function YourData() {
         <button className="button quiet text-owe!" onClick={() => setOpen(true)}>{t('deleteAccount')}</button>
         <p className="hint">{t('deleteAccountHint')}</p>
       </div>
-      {open && <DeleteAccount email={owner.email} onClose={() => setOpen(false)} />}
+      {open && <DeleteAccount onClose={() => setOpen(false)} />}
     </Panel>
   )
 }
@@ -199,6 +224,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
     check((await backend().auth.changePassword({
       currentPassword: String(form.get('current')), newPassword: String(form.get('new')), revokeOtherSessions: form.has('others'),
     })).error)
+    if (form.has('others')) await stopAlertsElsewhere()
     onClose()
     notify(t('passwordChanged'))
   })
@@ -218,13 +244,13 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
   )
 }
 
-function DeleteAccount({ email, onClose }: { email: string; onClose: () => void }) {
+function DeleteAccount({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
   const { book, signOut } = useBook()
   const loans = [...book.lent, ...book.bank]
   const count = (of: 'lines' | 'documents') => loans.reduce((sum, loan) => sum + loan[of].length, 0)
   const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const answer = await callServer('/api/delete-account', { method: 'POST', body: JSON.stringify({ email, password: form.get('password') }) })
+    const answer = await callServer('/api/delete-account', { method: 'POST', body: JSON.stringify({ password: form.get('password') }) })
     const { code } = await answer.json().catch(() => ({}))
     if (code === 'INVALID_EMAIL_OR_PASSWORD') throw new Say('wrongPassword')
     if (answer.status === 429) throw new Say('tooManyTries')

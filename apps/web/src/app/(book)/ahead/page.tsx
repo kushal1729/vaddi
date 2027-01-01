@@ -18,7 +18,7 @@ export default function Projections() {
   const { book } = useBook()
   const { totals: now } = book
   const untouched = {
-    years: '2' as (typeof spans)[number], share: '100' as (typeof shares)[number], repay: false, cash: '', lendMore: '', borrowMore: '',
+    years: '2' as (typeof spans)[number], share: '100' as (typeof shares)[number], repay: false, spend: '', cash: '', lendMore: '', borrowMore: '',
     lendVaddi: plainAmount(vaddiRate(now.comesIn, now.lentPrincipal) || 200), borrowRate: String((vaddiRate(now.charged, now.owedPrincipal) * 12 || 1200) / 100),
   }
   const [tried, setTried] = useState(untouched)
@@ -27,26 +27,27 @@ export default function Projections() {
   const set = (change: Partial<typeof tried>) => setTried({ ...tried, ...change })
   const changed = Object.entries(untouched).some(([name, value]) => name !== 'years' && tried[name as keyof typeof tried] !== value)
   const months = Number(tried.years) * 12
+  const spend = parseRupees(tried.spend) ?? 0
   const r = lookAhead(book, months, {
     cash: parseRupees(tried.cash) ?? 0, lendMore: parseRupees(tried.lendMore) ?? 0, borrowMore: parseRupees(tried.borrowMore) ?? 0,
     lendVaddi: Math.min(parseRupees(tried.lendVaddi) ?? 0, 2000), borrowBps: Math.min(parsePercent(tried.borrowRate) ?? 0, 10_000),
-  }, { collected: Number(tried.share), repay: tried.repay })
+  }, { collected: Number(tried.share), repay: tried.repay, spend })
 
   const loses = r.kept < 0
   const [title, figure, line] =
     r.zeroIn === 0 ? [t('zeroAlready'), formatPaise(r.start.net), t('zeroAlreadyLine')]
     : r.zeroIn !== null ? [t('zeroIn'), span(r.zeroIn, 'month'), t('zeroByLine', { month: month(r.zeroBy!, 'long'), gap: formatPaise(-r.start.net) })]
-    : loses ? [t('zeroNever'), formatPaise(-r.kept), t('zeroNeverLine')]
+    : loses ? [t('zeroNever'), formatPaise(-r.kept), t(r.vaddi < r.bankInterest ? 'zeroNeverLine' : 'zeroNeverSpendLine')]
     : [t('zeroTooFar'), formatPaise(-r.start.net), t('zeroNeverLine')]
   const rate = (vaddi: number | null) => (now.lentPrincipal === 0 && !parseRupees(tried.lendMore) ? t('notLentAny') : vaddi === null ? t('tooHigh') : formatPaise(vaddi))
   const answers = [
-    { label: t('keptEachMonth'), value: `${loses ? '−' : ''}${formatPaise(Math.abs(r.kept))}`, detail: t('keptLine', { earned: formatPaise(r.vaddi), charged: formatPaise(r.bankInterest) }) },
+    { label: t('keptEachMonth'), value: `${loses ? '−' : ''}${formatPaise(Math.abs(r.kept))}`, detail: t(spend ? 'keptSpendLine' : 'keptLine', { earned: formatPaise(r.vaddi), charged: formatPaise(r.bankInterest), spent: formatPaise(spend) }) },
     { label: t('coverVaddi'), value: rate(r.toCover), detail: t('coverLine', { rate: formatPaise(r.lendsAt) }) },
     { label: t('zeroVaddi', { time: span(Number(tried.years), 'year') }), value: rate(r.toReachZero), detail: t('zeroVaddiLine') },
   ]
   const step = months / 12
   const points = r.points.filter((p) => p.month % step === 0).map((p) => ({ month: addMonths(`${book.today.slice(0, 7)}-01`, p.month).slice(0, 7), lent: have(p, now.lentInterest), owed: need(p), collected: 0, paid: 0 }))
-  const box = (name: 'cash' | 'lendMore' | 'lendVaddi' | 'borrowMore' | 'borrowRate', label: string) => (
+  const box = (name: 'cash' | 'spend' | 'lendMore' | 'lendVaddi' | 'borrowMore' | 'borrowRate', label: string) => (
     <label className="field">{label}<input inputMode="decimal" autoComplete="off" maxLength={18} value={tried[name]} onChange={(e) => set({ [name]: e.target.value })} aria-invalid={tried[name] !== '' && parseRupees(tried[name]) === null} /></label>
   )
   return (
@@ -84,7 +85,7 @@ export default function Projections() {
           </div>
           <Choices name="share" legend="comesInShare" options={shares} value={tried.share} onChange={(share) => set({ share })} show={(share) => <span className="optical">{`${share}%`}</span>} />
           <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium"><input type="checkbox" checked={tried.repay} onChange={(e) => set({ repay: e.target.checked })} className="size-5 shrink-0 accent-ink" /><span className="optical leading-snug">{t('repayEarly')}</span></label>
-          {box('cash', t('cashInHand'))}
+          <div className="grid items-end gap-4 @md:grid-cols-2">{box('cash', t('cashInHand'))}{box('spend', t('takeOut'))}</div>
           <div className="grid items-end gap-4 border-t border-line pt-5 @md:grid-cols-2">{box('lendMore', t('lendMore'))}{box('lendVaddi', t('lendMoreVaddi'))}</div>
           <div className="grid items-end gap-4 border-t border-line pt-5 @md:grid-cols-2">{box('borrowMore', t('borrowMore'))}{box('borrowRate', t('borrowMoreRate'))}</div>
         </section>

@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { createClient } from '@aws-amplifygen3/backend-client-js'
 import { expect, type Page } from '@playwright/test'
+import type { Database } from '../src/db.types'
 
 const local = JSON.parse(readFileSync('amplify.local.json', 'utf8')).local
 export const mail: string = local.mail_url
@@ -28,6 +30,15 @@ export function account(name: string) {
   created.push(email)
   execFileSync('aws', user('create', '--email', email, '--email-verified'), { input: password, stdio: ['pipe', 'ignore', 'pipe'] })
   return email
+}
+
+export const backendUrl = 'http://localhost:3001', publicKey = 'hpk_v1.local'
+/** The same person without the app: what a script could do with their account. */
+export async function withoutApp(email: string) {
+  const db = createClient<Database>(backendUrl, publicKey)
+  expect((await db.auth.signIn.email({ email, password })).error).toBeNull()
+  const { data } = await db.auth.getSession()
+  return { db, email, id: data!.session!.user.id, token: data!.session!.access_token }
 }
 
 export async function signIn(page: Page, email: string) {

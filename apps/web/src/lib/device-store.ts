@@ -30,6 +30,13 @@ async function run<T>(name: 'kept' | 'waiting', mode: IDBTransactionMode, act: (
 export const recall = <T>(key: string) => run('kept', 'readonly', (store) => store.get(key) as IDBRequest<T | undefined>).catch(() => undefined)
 export const keep = (key: string, value: unknown) => run('kept', 'readwrite', (store) => store.put(value, key)).then(() => true, () => false)
 
+/** People's pictures whose person or picture is gone go from this device too. */
+export const dropPhotos = (still: Set<string>) => run('kept', 'readwrite', (store) => {
+  const keys = store.getAllKeys()
+  keys.onsuccess = () => { for (const key of keys.result) if (String(key).startsWith('photo ') && !still.has(String(key).slice(6))) store.delete(key) }
+  return keys
+}).catch(() => {})
+
 export const addWaiting = (item: object) => run('waiting', 'readwrite', (store) => store.add(item)).then(Number)
 export const setWaiting = (key: number, item: object) => run('waiting', 'readwrite', (store) => store.put(item, key))
 export const dropWaiting = (key: number) => run('waiting', 'readwrite', (store) => store.delete(key))

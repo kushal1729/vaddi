@@ -12,8 +12,8 @@ export function Sheet({ title, detail, actions, wide, onClose, children }: { tit
     <dialog ref={dialog} aria-label={title} onClose={onClose} className={`sheet ${wide ? 'wide' : ''}`}>
       <div className="flex items-center gap-3 border-b border-line pt-5 pr-3 pb-4 pl-5 sm:pl-8">
         <div className="min-w-0 grow">
-          <h2 className="truncate text-xl leading-snug font-semibold">{title}</h2>
-          {detail && <p className="truncate text-ink-soft">{detail}</p>}
+          <h2 className="text-xl leading-snug font-semibold break-words">{title}</h2>
+          {detail && <p className="break-words text-ink-soft">{detail}</p>}
         </div>
         {actions}
         <button type="button" className="icon-button" aria-label={t('close')} onClick={() => dialog.current!.close()}><X aria-hidden /></button>

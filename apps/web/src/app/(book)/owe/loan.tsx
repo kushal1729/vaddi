@@ -1,24 +1,26 @@
 'use client'
+import { FileText } from 'lucide-react'
 import Link from 'next/link'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useBook } from '@/components/book-provider'
-import { Bar, ConfirmDelete, DeleteLoan, Heading, loanHref, Passbook, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
+import { Closed, CloseLoan } from '@/components/closing'
+import { DeleteLoan } from '@/components/deleting'
+import { Bar, Heading, loanHref, Portrait, Stat, StatusChip, useLoanLine } from '@/components/parts'
+import { Passbook } from '@/components/passbook'
 import { RecordButton } from '@/components/payment'
 import { Proofs } from '@/components/proofs'
-import { Sheet } from '@/components/sheet'
-import { text, useSubmit } from '@/components/use-submit'
-import { Say, useI18n } from '@/i18n'
-import { backend } from '@/lib/backend'
-import type { BankLoan } from '@/lib/book'
-import { sure } from '@/lib/changes'
-import { formatPaise, parsePercent, today } from '@/lib/money'
+import { RateChanges } from '@/components/rates'
+import { useI18n } from '@/i18n'
+import { formatPaise } from '@/lib/money'
+import { BankDetails, RenewSheet } from './details'
 
 export function BankLoanPage({ id }: { id: string }) {
   const { t, day } = useI18n()
   const { bankLine } = useLoanLine()
   const { book } = useBook()
+  const [renewing, setRenewing] = useState(false)
   const loan = book.bank.find((l) => l.id === id)
-  if (!loan) return <p data-side="owe">{t('loanNotFound')} <Link href="/owe" className="link">{t('seeAll')}</Link></p>
+  if (!loan) return <Heading title={t('loanNotFound')} back={{ href: '/owe', label: t('owe') }} />
   const { status } = loan
   const uses = loan.uses.filter((use) => use.inUse > 0)
   const isEmi = loan.repayment === 'emi'
@@ -36,14 +38,17 @@ export function BankLoanPage({ id }: { id: string }) {
           </>
         )}
       >
+        <Link className="button quiet" href={`/reports?bank=${id}`}><FileText aria-hidden size={18} />{t('loanStatement')}</Link>
+        {loan.final && <button className="button quiet" onClick={() => setRenewing(true)}>{t('renew')}</button>}
         {!loan.settled && <RecordButton main side="owe" loan={loan} name={loan.bank_name} />}
       </Heading>
+      <Closed loan={loan} />
       <dl className="panel grid gap-x-4 gap-y-6 @xs:grid-cols-2 @max-[44rem]:*:first:col-span-full @max-[44rem]:*:nth-2:col-span-full @3xl:grid-cols-[1.4fr_1fr_1fr_1fr] @3xl:gap-x-6">
         <Stat label={t(status.principalDue < 0 ? 'principalOver' : 'principalLeft')} value={formatPaise(Math.abs(status.principalDue))}>
           {isEmi ? <Bar done={loan.emisPaid} total={loan.emi_months!} /> : <Bar done={repaid} total={loan.principal_paise} />}
           <span className="mt-2 block">{isEmi ? t('emiLine', { amount: formatPaise(loan.emi_paise!), paid: loan.emisPaid, total: loan.emi_months! }) : t('repaidLine', { done: formatPaise(repaid), total: formatPaise(loan.principal_paise) })}</span>
         </Stat>
-        <Stat label={t(status.interestDue < 0 ? 'interestAhead' : 'interestDue')} value={formatPaise(Math.abs(status.interestDue))}><StatusChip loan={loan} /></Stat>
+        <Stat label={t(loan.closing ? 'closeInterestLeft' : status.interestDue < 0 ? 'interestAhead' : 'interestDue')} value={formatPaise(loan.closing ? Math.max(status.interestDue, 0) : Math.abs(status.interestDue))}><StatusChip loan={loan} /></Stat>
         <Stat label={t('interestEachMonth')} value={formatPaise(loan.charged)} />
         <Stat label={t('interestPaid')} value={formatPaise(status.interestCollected)} />
       </dl>
@@ -53,6 +58,7 @@ export function BankLoanPage({ id }: { id: string }) {
           <p className="px-1 text-sm text-ink-soft">{t('estimateNote')}</p>
         </div>
         <div className="grid gap-6">
+          <BankDetails loan={loan} />
           <section aria-labelledby="uses" className="panel grid gap-4">
             <h2 id="uses" className="panel-title">{t('lentFromThis')}</h2>
             {uses.length === 0 ? <p className="text-ink-soft">{t('noneLentFromThis')}</p> : (
@@ -68,52 +74,14 @@ export function BankLoanPage({ id }: { id: string }) {
             {loan.free > 0 && <p className="font-medium">{t('notLentYet', { amount: formatPaise(loan.free) })}</p>}
           </section>
           <Proofs side="owe" loanId={id} documents={loan.documents} usual={loan.kind === 'gold' ? 'gold_receipt' : 'agreement'} />
-          {loan.notes && <p className="px-1 break-words text-ink-soft">{loan.notes}</p>}
-          <div className="grid justify-items-start gap-3 px-1">
+          <div className="grid gap-4 px-1">
             <RateChanges key={loan.changes.length} loan={loan} />
+            <CloseLoan side="owe" loan={loan} />
             <DeleteLoan side="owe" loan={loan} />
           </div>
         </div>
       </div>
+      {renewing && <RenewSheet loan={loan} onClose={() => setRenewing(false)} />}
     </div>
-  )
-}
-
-function RateChanges({ loan }: { loan: BankLoan }) {
-  const { t, day } = useI18n()
-  const { record, refresh } = useBook()
-  const id = useRef(crypto.randomUUID())
-  const [open, setOpen] = useState(false)
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const rate = parsePercent(text(form, 'rate'))
-    if (rate === null || rate > 100000) throw new Say('enterRate')
-    await record(t('saved'), { table: 'rate_changes', rows: [{ id: id.current, bank_loan_id: loan.id, annual_bps: rate, changed_on: text(form, 'from') }] })
-  })
-  return (
-    <section className="grid gap-3">
-      {loan.changes.map((change) => {
-        const line = t('rateFrom', { rate: change.annual_bps / 100, date: day(change.changed_on) })
-        return (
-          <div key={change.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <span>{line}</span>
-            <ConfirmDelete label={t('delete')} ask={line} onDelete={async () => {
-              await sure(backend().from('rate_changes').delete().eq('id', change.id))
-              await refresh()
-            }} />
-          </div>
-        )
-      })}
-      <button className="link min-h-8 justify-self-start text-sm text-ink-soft" onClick={() => setOpen(true)}>{t('rateChanged')}</button>
-      {open && (
-        <Sheet title={t('rateChanged')} detail={loan.bank_name} onClose={() => setOpen(false)}>
-          <form onSubmit={onSubmit} className="grid gap-5">
-            <label className="field">{t('newRate')}<input name="rate" inputMode="decimal" autoComplete="off" required /></label>
-            <label className="field">{t('fromDate')}<input name="from" type="date" required defaultValue={today()} min={loan.start_date} /></label>
-            {error && <p role="alert" className="error">{error}</p>}
-            <button className="button large" disabled={busy}>{t('saveRate')}</button>
-          </form>
-        </Sheet>
-      )}
-    </section>
   )
 }

@@ -4,7 +4,7 @@ import { Say, useI18n, type Key } from '@/i18n'
 import { backend } from '@/lib/backend'
 import { sure } from '@/lib/changes'
 import { parseRupees, plainAmount } from '@/lib/money'
-import { guessPlace } from '@/lib/place'
+import { guessPlace, LAST_DAY } from '@/lib/place'
 import { useBook } from './book-provider'
 import { CountryOptions } from './first-run'
 import { Choices } from './parts'
@@ -40,11 +40,11 @@ export function LenderSettings() {
         <label className="field">{t('businessPhone')}<input name="phone" type="tel" maxLength={20} autoComplete="tel" defaultValue={lender?.phone ?? ''} /></label>
         <label className="field wide">{t('businessAddress')}<input name="address" maxLength={300} autoComplete="street-address" defaultValue={lender?.address ?? ''} /></label>
         <label className="field">{t('licenceNo')}<input name="licence" maxLength={60} autoComplete="off" aria-describedby="licence-hint" defaultValue={lender?.licence_no ?? ''} /></label>
-        <label className="field">{t('licenceUntil')}<input name="until" type="date" defaultValue={lender?.licence_until ?? ''} /></label>
+        <label className="field">{t('licenceUntil')}<input name="until" type="date" max={LAST_DAY} defaultValue={lender?.licence_until ?? ''} /></label>
         <p id="licence-hint" className="hint wide">{t('licenceHint')}</p>
       </fieldset>
       <fieldset className="form-grid min-w-0 border-t border-line pt-6">
-        <legend className="float-left mb-3 w-full font-semibold sm:col-span-2">{t('whereYouLend')}</legend>
+        <legend className="float-left -mb-2 w-full font-semibold sm:col-span-2">{t('whereYouLend')}</legend>
         <label className="field">{t('country')}<select name="country" defaultValue={lender?.country ?? guessPlace().country} aria-describedby="country-change"><CountryOptions /></select></label>
         <label className="field">{t('timeZone')}<select name="zone" defaultValue={zones[0]} aria-describedby="zone-hint">{zones.map((zone) => <option key={zone} value={zone}>{zone.replaceAll('_', ' ')}</option>)}</select><span id="zone-hint" className="hint">{t('timeZoneHint')}</span></label>
         <p id="country-change" className="hint wide">{t('countryChange')}</p>

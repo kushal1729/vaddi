@@ -13,7 +13,7 @@ export type Plan = {
 
 /** Where the book stands today, with any changes to try. Money borrowed and not lent stays in hand. */
 export function positionOf(book: Book, { cash = 0, lendMore = 0, lendVaddi = 0, borrowMore = 0, borrowBps = 0, allVaddi }: Plan = {}): Position {
-  const lent = book.lent.filter((l) => l.status.principalDue > 0).map((l) => ({ principal: l.status.principalDue, annualBps: l.annual_bps }))
+  const lent = book.lent.filter((l) => l.principalOut > 0).map((l) => ({ principal: l.principalOut, annualBps: l.rate }))
   if (lendMore) lent.push({ principal: lendMore, annualBps: vaddiToAnnualBps(lendVaddi) })
   const debts = book.bank.filter((b) => !b.settled).map((b) => ({
     principal: Math.max(b.status.principalDue, 0), annualBps: b.rate, interestDue: Math.max(b.status.interestDue, 0),
@@ -38,7 +38,7 @@ export function lookAhead(book: Book, months: number, plan?: Plan, habits?: Habi
   const lendsAt = vaddiRate(first.vaddi, start.lent)
   return {
     start, points, end: points.at(-1)!,
-    kept: first.vaddi - first.bankInterest, // profit on interest in the first month
+    kept: first.vaddi - first.bankInterest - (habits?.spend ?? 0), // profit on interest in the first month, less what is taken out
     vaddi: first.vaddi, bankInterest: first.bankInterest, lendsAt,
     zeroIn, zeroBy: zeroIn === null ? null : addMonths(`${book.today.slice(0, 7)}-01`, zeroIn).slice(0, 7),
     toCover: start.lent ? vaddiToCover(now, habits) : null,

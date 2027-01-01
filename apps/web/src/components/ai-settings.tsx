@@ -3,16 +3,38 @@ import { Copy, ExternalLink, KeyRound } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useI18n, type Key } from '@/i18n'
 import { backend } from '@/lib/backend'
-import { providers, type ProviderId } from '@/lib/providers'
-import { callAi, Pro, useAccess } from './ai-access'
+import { sure } from '@/lib/changes'
+import { inApp, serverUrl } from '@/lib/native'
+import { companyOf, providers, type ProviderId } from '@/lib/providers'
+import { aiVersion } from '@/lib/terms'
+import { AiConsent, callAi, NoAccess, Pro, useAccess, type Access } from './ai-access'
 import { useBook } from './book-provider'
 import { Choices } from './parts'
 import { useSubmit, text } from './use-submit'
 
+/** Who may be sent questions, and the switch that stops it. */
+function Allowed({ access, reload }: { access: Access; reload: () => Promise<void> }) {
+  const { t } = useI18n()
+  const { notify } = useBook()
+  const { busy, error, onSubmit } = useSubmit(async () => {
+    await sure(backend().from('consents').insert({ topic: 'ai', version: aiVersion(access.companies[0]!), given: false }))
+    await reload()
+    notify(t('aiTurnedOff'))
+  })
+  if (!access.agreed) return <AiConsent access={access} reload={reload} />
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-control bg-paper p-4 ring-1 ring-line">
+      <div><h3 className="font-semibold">{t('aiAllowed')}</h3><p className="hint mt-1">{t('aiAllowedLine', { company: access.companies.map(companyOf).join(', ') })}</p></div>
+      <form onSubmit={onSubmit}><button className="button quiet" disabled={busy}>{t('aiTurnOff')}</button></form>
+      {error && <p role="alert" className="error basis-full">{error}</p>}
+    </div>
+  )
+}
+
 export function AssistantSettings() {
   const { t } = useI18n()
   const { notify } = useBook()
-  const { access, reload } = useAccess()
+  const { access, failed, reload } = useAccess()
   const [provider, setProvider] = useState<ProviderId>('groq')
   const [changing, setChanging] = useState(false)
   const save = useSubmit(async (form) => {
@@ -27,9 +49,12 @@ export function AssistantSettings() {
     await reload()
     notify(t('keyRemoved'))
   })
-  if (!access) return <p role="status" className="text-ink-soft">{t('opening')}</p>
+  if (!access) return <p role="status" className="text-ink-soft">{t(failed ? 'loadFailed' : 'opening')}</p>
+  const allowed = access.companies.length > 0 && <Allowed access={access} reload={reload} />
+  if (inApp) return allowed || <NoAccess access={access} reload={reload} />
   return (
     <>
+      {allowed}
       <Pro access={access} reload={reload} />
       <div className="grid gap-4 border-t border-line pt-5">
         <div>
@@ -52,6 +77,7 @@ export function AssistantSettings() {
               <input name="key" type="password" required minLength={8} maxLength={400} autoComplete="off" spellCheck={false} aria-describedby="key-hint" />
               <span id="key-hint" className="hint">{t('keyKept')} <a className="link" href={providers[provider].keysAt} target="_blank" rel="noreferrer">{t('getKey', { name: providers[provider].name })}<ExternalLink aria-hidden size={14} className="ml-1 inline" /></a></span>
             </label>
+            {provider === 'gemini' && <p className="rounded-control bg-late-tint px-4 py-3 text-sm leading-relaxed text-late">{t('geminiPaid')}</p>}
             {save.error && <p role="alert" className="error">{save.error}</p>}
             <div className="flex flex-wrap gap-3">
               <button className="button" disabled={save.busy}>{t('saveKey')}</button>
@@ -87,17 +113,18 @@ export function ConnectionSettings() {
     await reload()
     notify(t('disconnected', { app: text(form, 'app') }))
   })
-  const link = `${location.origin}/mcp`
+  const link = inApp ? serverUrl('/mcp') : `${location.origin}/mcp`
   return (
     <>
       <div className="grid gap-3">
-        <label className="field">{t('connectLink')}
-          <span className="flex gap-2">
-            <input readOnly value={link} onFocus={(e) => e.target.select()} className="min-w-0" />
-            <button type="button" className="button quiet shrink-0" onClick={() => void navigator.clipboard.writeText(link).then(() => notify(t('copied')))}><Copy aria-hidden size={18} />{t('copy')}</button>
-          </span>
-        </label>
-        {location.protocol === 'http:' && <p className="rounded-control bg-late-tint px-4 py-3 text-sm leading-relaxed text-late">{t('connectOnlineOnly')}</p>}
+        <div>
+          <p className="font-medium">{t('connectLink')}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <span className="min-w-0 break-all">{link}</span>
+            <button type="button" className="button quiet" onClick={() => void navigator.clipboard.writeText(link).then(() => notify(t('copied')))}><Copy aria-hidden size={18} />{t('copy')}</button>
+          </div>
+        </div>
+        {link.startsWith('http:') && <p className="rounded-control bg-late-tint px-4 py-3 text-sm leading-relaxed text-late">{t('connectOnlineOnly')}</p>}
       </div>
       <dl className="grid gap-4">
         {guides.map(({ app, steps, open }) => (

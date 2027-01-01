@@ -1,8 +1,8 @@
 import {
-  addMonths, emiDues, interestDues, loanStatus, monthlyInterest, rateOn,
-  type Dues, type LoanTerms, type Payment,
+  addMonths, emiDues, interestDues, loanStatus, monthlyInterest, principalOn, rateOn, settlement,
+  type BrokenMonth, type Dues, type LoanTerms, type Payment,
 } from '@vaddi/engine'
-import { dueHistory, repaymentScore, type LoanRecord } from '@vaddi/engine/score'
+import { dueHistory, repaymentScore, type LoanRecord, type RepaymentScore } from '@vaddi/engine/score'
 import type { Database } from '@/db.types'
 import { showName } from './names'
 import { setPlace, today as todayThere } from './place'
@@ -11,6 +11,8 @@ type Row<T extends keyof Database['public']['Tables']> = Database['public']['Tab
 type Unsent = { waiting?: true } // made on this device and not sent yet
 export type Entry = Row<'ledger_entries'> & Unsent
 export type Doc = Pick<Row<'documents'>, 'id' | 'loan_id' | 'bank_loan_id' | 'kind' | 'file_name' | 'mime_type' | 'size_bytes' | 'created_at'>
+/** A loan deleted in the last 30 days. Nothing of it is in the book until it is brought back. */
+export type DeletedLoan = { id: string; side: 'lent' | 'owe'; name: string; number: number | null; principal_paise: number; start_date: string; deleted_at: string }
 export type Raw = {
   borrowers: Row<'borrowers'>[]
   photos: Pick<Row<'photos'>, 'id' | 'borrower_id'>[]
@@ -25,6 +27,9 @@ export type Raw = {
   documents: Doc[]
   lender: Row<'lender_profiles'> | null
   agreed: { terms?: string; ai?: string } // the version agreed to; missing when it was not, or was taken back
+  // These two are missing from a copy kept on a device before they existed.
+  deleted?: DeletedLoan[]
+  account?: { phone: string | null; admin: number | null } // what one signs in with besides the email; for an admin, how much is waiting for one
 }
 
 /** One line of the ledger. A payment that covers interest and principal is two entries but one line. */
@@ -74,6 +79,7 @@ const lineTotal = (line: LedgerLine) => line.interest + line.principal
 const lastDay = (month: string) => new Date(Date.parse(addMonths(`${month}-01`, 1)) - 86_400_000).toISOString().slice(0, 10)
 
 const later = (a: string, b: string) => (a > b ? a : b)
+const byDate = (a: { date: string }, b: { date: string }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
 const toPayment = (e: Entry): Payment => ({ kind: e.kind as Payment['kind'], amount: e.amount_paise, date: e.paid_on })
 const noDues: Dues = { overdue: 0, since: null, next: null }
 
@@ -111,7 +117,22 @@ export function buildBook(raw: Raw, today: string) {
     return later(closed && closed < today ? closed : today, loan.start_date)
   }
 
-  const given = raw.loans.map((loan) => {
+  /** A loan whose figures cannot be worked out is left out and named. One bad row must never keep its owner out of the whole book. */
+  const leftOut: { id: string; name: string }[] = []
+  const each = <L extends { id: string; start_date: string; ends_on: string | null }, T>(loans: L[], name: (loan: L) => string, open: (loan: L) => T) => loans.flatMap((loan) => {
+    try {
+      const dates = loan as { first_due_on?: string | null; note_until?: string | null } & L
+      if ([loan.start_date, loan.ends_on, dates.first_due_on, dates.note_until].some((date) => date && !/^\d{4}-\d\d-\d\d$/.test(date))) throw new RangeError('a date is out of reach')
+      return [open(loan)]
+    } catch (e) {
+      console.error(e)
+      leftOut.push({ id: loan.id, name: name(loan) })
+      return []
+    }
+  })
+  const nameOf = new Map(raw.borrowers.map((b) => [b.id, showName(b.name)]))
+
+  const given = each(raw.loans, (loan) => nameOf.get(loan.borrower_id) ?? '', (loan) => {
     const { active, lines, documents } = common(loan.id)
     const closing = closingOf.get(loan.id)
     const payments = active.map(toPayment)
@@ -122,6 +143,7 @@ export function buildBook(raw: Raw, today: string) {
     const settled = Boolean(closing) || (status.principalDue <= 0 && status.interestDue <= 0)
     const record: LoanRecord = { terms, payments, endsOn: loan.ends_on, closed: closing && { on: closing.closed_on, lost: closing.reason === 'written_off' } }
     const repaid = active.reduce((sum, e) => sum + (e.kind === 'principal' ? e.amount_paise : 0), 0)
+    const left = closing && settlement(terms, payments, asOf, (raw.lender?.broken_month ?? 'days') as BrokenMonth) // as the closing form counted it
     return {
       ...loan, terms, payments, status, lines, documents, closing, record, settled, rate, changes: changesOf.get(loan.id) ?? [],
       followUps: followUpsOf.get(loan.id) ?? [],
@@ -129,19 +151,22 @@ export function buildBook(raw: Raw, today: string) {
       monthly: settled ? 0 : monthlyInterest(Math.max(status.principalDue, 0), rate),
       principalOut: settled ? 0 : Math.max(status.principalDue, 0),
       vaddiOut: settled ? 0 : Math.max(status.interestDue, 0),
-      letGo: closing ? Math.max(status.principalDue, 0) + Math.max(status.interestDue, 0) : 0,
+      letGo: left ? left.principal + left.interest : 0,
       final: loan.ends_on && !settled && status.principalDue > 0 ? { date: loan.ends_on, amount: status.principalDue } : null,
       stillOut: Math.max(loan.principal_paise - repaid, 0), // what the borrower still holds of the money first given
     }
   })
 
   // A person is an id. Two people with one name stay two people, and each of their loans stays its own record.
+  const loansOf = Map.groupBy(given, (l) => l.borrower_id)
   const people = raw.borrowers.map((b) => {
-    const loans = given.filter((l) => l.borrower_id === b.id)
+    const loans = loansOf.get(b.id) ?? []
+    let score: RepaymentScore | undefined
     return {
       ...b, name: showName(b.name), photo: photoOf.get(b.id),
       loanCount: loans.length, running: loans.filter((l) => !l.settled).length,
-      score: repaymentScore(loans.map((l) => l.record), today),
+      /** Worked out when a page shows it, because in a large book it is most of the work. */
+      get score() { return (score ??= repaymentScore(loans.map((l) => l.record), today)) },
       principalOut: sum(loans, (l) => l.principalOut), vaddiOut: sum(loans, (l) => l.vaddiOut), monthly: sum(loans, (l) => l.monthly),
       lentSoFar: sum(loans, (l) => l.principal_paise), vaddiSoFar: sum(loans, (l) => l.status.interestCollected),
       overdue: sum(loans, (l) => l.dues.overdue),
@@ -151,9 +176,9 @@ export function buildBook(raw: Raw, today: string) {
   const lent = given.map((loan) => ({ ...loan, borrower: personOf.get(loan.borrower_id)! }))
 
   const lentById = new Map(lent.map((l) => [l.id, l]))
-  const links = raw.links.map((link) => ({ ...link, inUse: Math.min(link.amount_paise, lentById.get(link.loan_id)!.stillOut) }))
+  const links = raw.links.filter((link) => lentById.has(link.loan_id)).map((link) => ({ ...link, inUse: Math.min(link.amount_paise, lentById.get(link.loan_id)!.stillOut) }))
 
-  const bank = raw.bankLoans.map((loan) => {
+  const bank = each(raw.bankLoans, (loan) => loan.bank_name, (loan) => {
     const { active, lines, documents } = common(loan.id)
     const payments = active.map(toPayment)
     const changes = changesOf.get(loan.id) ?? []
@@ -189,7 +214,7 @@ export function buildBook(raw: Raw, today: string) {
   const bankById = new Map(bank.map((b) => [b.id, b]))
   const lentWithSources = lent.map((loan) => {
     const sources = links
-      .filter((link) => link.loan_id === loan.id)
+      .filter((link) => link.loan_id === loan.id && bankById.has(link.bank_loan_id))
       .map((link) => ({ ...link, bank: bankById.get(link.bank_loan_id)!, cost: monthlyInterest(link.inUse, bankById.get(link.bank_loan_id)!.rate) }))
     return { ...loan, sources, keeps: loan.monthly - sources.reduce((sum, s) => sum + s.cost, 0) }
   })
@@ -211,8 +236,7 @@ export function buildBook(raw: Raw, today: string) {
     add({ ...base, what: b.repayment === 'emi' ? 'whatEmi' : 'whatInterest' }, b.dues)
     if (b.final && b.final.date <= addMonths(today, 2)) items.push({ ...base, what: b.repayment === 'bullet' ? 'whatFull' : 'whatPrincipal', ...b.final })
   }
-  items.sort((a, b) => a.date.localeCompare(b.date))
-
+  items.sort(byDate)
 
   type Kept = Pick<(typeof lent)[number], 'id' | 'start_date' | 'principal_paise' | 'notes' | 'lines' | 'closing' | 'letGo' | 'waiting'> & { number?: number }
   const events = (side: HistoryItem['side'], loan: Kept, name: string): HistoryItem[] => {
@@ -224,21 +248,26 @@ export function buildBook(raw: Raw, today: string) {
     ]
   }
   const history = [...lent.flatMap((l) => events('lent', l, l.borrower.name)), ...bank.flatMap((b) => events('owe', b, b.bank_name))]
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort(byDate)
     .reverse() // newest first; on one day, a loan comes before its payments
 
   // Up to a year of months, and at least six so a new book still shows a trend.
   const thisMonth = today.slice(0, 7)
   const monthsBack = (n: number) => addMonths(`${thisMonth}-01`, -n).slice(0, 7)
   const firstMonth = history.at(-1)?.date.slice(0, 7) ?? thisMonth
+  const interestIn = (loans: { payments: Payment[] }[]) => {
+    const byMonth = new Map<string, number>()
+    for (const { payments } of loans) for (const p of payments) if (p.kind === 'interest') byMonth.set(p.date.slice(0, 7), (byMonth.get(p.date.slice(0, 7)) ?? 0) + p.amount)
+    return byMonth
+  }
+  const collectedIn = interestIn(lent), paidIn = interestIn(bank)
   const months: MonthPoint[] = []
   for (let n = 11; n >= 0; n--) {
     const month = monthsBack(n)
     if (n > 5 && month < firstMonth) continue
     const asOf = month === thisMonth ? today : lastDay(month)
-    const interest = (loans: { payments: Payment[] }[]) => sum(loans, (l) => sum(l.payments, (p) => (p.kind === 'interest' && p.date.startsWith(month) ? p.amount : 0)))
-    const outstanding = (loans: { terms: LoanTerms; payments: Payment[]; closing?: { closed_on: string } }[]) => sum(loans, (l) => (l.terms.startDate > asOf || (l.closing && l.closing.closed_on <= asOf) ? 0 : Math.max(loanStatus(l.terms, l.payments, asOf).principalDue, 0)))
-    months.push({ month, collected: interest(lent), paid: interest(bank), lent: outstanding(lent), owed: outstanding(bank) })
+    const outstanding = (loans: { terms: LoanTerms; payments: Payment[]; closing?: { closed_on: string } }[]) => sum(loans, (l) => (l.terms.startDate > asOf || (l.closing && l.closing.closed_on <= asOf) ? 0 : Math.max(principalOn(l.terms, l.payments, asOf), 0)))
+    months.push({ month, collected: collectedIn.get(month) ?? 0, paid: paidIn.get(month) ?? 0, lent: outstanding(lent), owed: outstanding(bank) })
   }
 
   // This month's progress: what has been collected and paid, against that plus what is still due by its last day.
@@ -253,7 +282,9 @@ export function buildBook(raw: Raw, today: string) {
   }
 
   return {
-    today, people, lent: lentWithSources, bank, items, history, months, progress, lender: raw.lender, agreed: raw.agreed, ownPhoto: photoOf.get(null),
+    today, people, lent: lentWithSources, bank, leftOut, items, history, months, progress, lender: raw.lender, agreed: raw.agreed, ownPhoto: photoOf.get(null),
+    deleted: (raw.deleted ?? []).map((loan) => ({ ...loan, name: loan.side === 'lent' ? showName(loan.name) : loan.name })),
+    account: raw.account ?? { phone: null, admin: null },
     totals: {
       lentPrincipal: sum(lent, (l) => l.principalOut),
       lentInterest: sum(lent, (l) => l.vaddiOut),

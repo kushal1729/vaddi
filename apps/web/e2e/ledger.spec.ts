@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { account, choose, cleanUp, created, emailedLink, figure, fitsTheScreen, language, lendAndCollect, mail, go, menu, monthsAgo, openBook, password, query, settings, sheet, signIn } from './helpers'
+import { account, choose, cleanUp, created, emailedLink, figure, fitsTheScreen, language, lendAndCollect, mail, go, menu, monthsAgo, openBook, password, query, settings, sheet, signIn, withoutApp } from './helpers'
 
 test.afterAll(cleanUp)
 
@@ -51,6 +51,53 @@ test('sign up, confirm the email, and choose a language', async ({ page, context
   await fitsTheScreen(page)
 })
 
+test('repay a whole bank loan at its end, interest and all', async ({ page }) => {
+  await signIn(page, account('bullet'))
+  await page.getByRole('link', { name: 'Add a bank loan' }).click()
+  await page.getByLabel('Bank or lender').fill('Gold Bank')
+  await page.getByLabel('Amount you owe (₹)').fill('1,00,000')
+  await page.getByLabel('As on').fill(monthsAgo(2))
+  await page.getByLabel('Interest rate (% a year)').fill('12')
+  await page.getByLabel('How do you repay it?').selectOption('bullet')
+  await page.getByLabel('Repay or renew by').fill(monthsAgo(0))
+  await page.getByRole('button', { name: 'Save loan' }).click()
+  await page.getByRole('button', { name: 'Record a payment' }).click()
+  await sheet(page).getByRole('button', { name: /^Use ₹1,02,0/ }).click()
+  await expect(sheet(page).getByLabel('Paid towards')).toHaveValue('both')
+  await sheet(page).getByRole('button', { name: 'Save payment' }).click()
+  await expect(page.getByText('Settled', { exact: true }).first()).toBeVisible()
+})
+
+test('renew a gold loan: interest paid, a new last day and a new rate', async ({ page }, info) => {
+  await signIn(page, account('renew'))
+  await page.getByRole('link', { name: 'Add a bank loan' }).click()
+  await page.getByLabel('Bank or lender').fill('Gold Bnak')
+  await page.getByLabel('Amount you owe (₹)').fill('1,00,000')
+  await page.getByLabel('As on').fill(monthsAgo(12))
+  await page.getByLabel('Interest rate (% a year)').fill('12')
+  await page.getByLabel('How do you repay it?').selectOption('bullet')
+  await page.getByLabel('Repay or renew by').fill(monthsAgo(0))
+  await page.getByRole('button', { name: 'Save loan' }).click()
+  // A slip in the name is put right without writing the loan again.
+  await page.getByRole('button', { name: 'Edit details' }).click()
+  await sheet(page).getByLabel('Bank or lender').fill('Gold Bank')
+  await sheet(page).getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('heading', { name: 'Gold Bank', exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Renew', exact: true }).click()
+  await sheet(page).getByLabel('Renewed on').fill(monthsAgo(0))
+  await sheet(page).getByRole('button', { name: 'Use the estimate: ₹12,000' }).click()
+  await sheet(page).getByLabel('New rate, if it changed (% a year)').fill('11')
+  await page.screenshot({ path: info.outputPath('renew.png') })
+  await sheet(page).getByRole('button', { name: 'Save the renewal' }).click()
+  await expect(page.getByRole('status')).toContainText(`Renewed until`)
+  const nextYear = String(Number(monthsAgo(0).slice(0, 4)) + 1)
+  await expect(page.locator('main').getByText(new RegExp(`^Repay or renew by .*${nextYear}$`))).toBeVisible()
+  await expect(figure(page, 'Interest paid so far')).toHaveText('₹12,000')
+  await expect(figure(page, 'Interest each month')).toHaveText('₹916.67')
+  await fitsTheScreen(page)
+})
+
 test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser }, info) => {
   await signIn(page, account('lender'))
 
@@ -81,7 +128,6 @@ test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser
   await page.getByRole('button', { name: 'Save loan' }).click()
   await expect(page.getByRole('heading', { name: 'రవి Kumar' })).toBeVisible()
   await expect(page.getByText('You keep ₹1,125 a month from this loan after paying the bank.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Remind on WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/919876543210\?text=.*4%2C000/)
 
   await menu(page, 'Overview').click()
   const profit = page.getByRole('region', { name: 'Profit on interest each month' })
@@ -135,20 +181,46 @@ test('lend out a gold loan, collect vaddi, pay the bank', async ({ page, browser
   await page.getByRole('main').getByRole('link', { name: /Kumar/ }).first().click()
   await expect(figure(page, 'Vaddi up to today')).toHaveText('₹0')
 
-  await page.getByRole('button', { name: 'Reverse' }).click()
-  await page.getByLabel('Why is this entry wrong?').fill('Wrong person')
-  await page.getByRole('button', { name: 'Reverse entry' }).click()
-  await expect(page.getByText('Reversed: Wrong person')).toBeVisible()
+  await page.getByRole('button', { name: /^Change: / }).click()
+  await sheet(page).getByRole('button', { name: 'Remove this entry' }).click()
+  await page.getByLabel('Why? (optional)').fill('Wrong person')
+  await page.getByRole('button', { name: 'Remove entry' }).click()
+  await expect(page.getByText('Removed: Wrong person')).toBeVisible()
   await expect(figure(page, 'Principal left')).toHaveText('₹1,00,000')
   await page.screenshot({ path: info.outputPath('lent.png'), fullPage: true })
   await fitsTheScreen(page)
   await page.reload()
-  await expect(page.getByText('Reversed: Wrong person')).toBeVisible()
+  await expect(page.getByText('Removed: Wrong person')).toBeVisible()
 
   const other = await (await browser.newContext()).newPage()
   await signIn(other, account('other'))
   await other.goto(page.url())
   await expect(other.getByText('There is no loan here.')).toBeVisible()
+})
+
+test('a long list opens a part at a time, and can be searched', async ({ page }) => {
+  const { db, email } = await withoutApp(account('long-list'))
+  const people = Array.from({ length: 105 }, (_, i) => ({ id: randomUUID(), name: `Person ${i + 1}` }))
+  expect((await db.from('borrowers').insert(people)).error).toBeNull()
+  expect((await db.from('loans').insert(people.map(({ id }) => ({ borrower_id: id, principal_paise: 10_000_00, annual_bps: 2400, start_date: monthsAgo(1) })))).error).toBeNull()
+  await signIn(page, email)
+  await go(page, '/lent')
+  const loans = page.getByRole('main').locator('a[href^="/lent?id="]')
+  await expect(loans).toHaveCount(100)
+  await page.getByRole('button', { name: 'Show more (left: 5)' }).click()
+  await expect(loans).toHaveCount(105)
+  await page.getByLabel('Search by name').fill('person 104')
+  await expect(loans).toHaveCount(1)
+  await page.getByLabel('Search by name').fill('nobody')
+  await expect(page.getByText('Nothing matches.')).toBeVisible()
+
+  // The report also opens with a part, but paper gets every row.
+  await go(page, '/reports')
+  const rows = page.getByRole('region', { name: 'Money lent, loan by loan' }).locator('tbody tr, li').filter({ visible: true })
+  await expect(rows).toHaveCount(101)
+  await expect(rows.last()).toContainText(/^Total.*₹10,50,000/)
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+  await expect(rows).toHaveCount(106)
 })
 
 test('repay a home loan by EMI', async ({ page }, info) => {
@@ -248,7 +320,7 @@ test('settings: name, language, theme, text size and download', async ({ page },
   await signIn(page, email)
   await lendAndCollect(page, borrower)
   await settings(page, 'profile')
-  await expect(page.getByLabel('Email')).toHaveValue(email)
+  await expect(page.getByText(email)).toBeVisible()
   await page.getByLabel('Your name').fill('Lakshmi Devi')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
@@ -343,5 +415,5 @@ test('settings: change the password, then delete the account', async ({ page, br
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(`${password}-2`)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByText('That email and password do not match.')).toBeVisible()
+  await expect(page.getByText('The email or phone number and the password do not match.')).toBeVisible()
 })

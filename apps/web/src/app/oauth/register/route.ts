@@ -1,7 +1,8 @@
 import { appAt, makeClientId } from '@/lib/connect'
+import { bodyOf } from '@/lib/server'
 
 export async function POST(request: Request) {
-  const { client_name, redirect_uris } = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const { client_name, redirect_uris } = await bodyOf(request)
   const name = typeof client_name === 'string' && client_name.trim() ? client_name.trim().slice(0, 100) : 'AI app'
   const known = Array.isArray(redirect_uris) && redirect_uris.length > 0 && redirect_uris.length <= 10 && redirect_uris.every((uri) => typeof uri === 'string' && appAt(uri, name))
   if (!known) return Response.json({ error: 'invalid_redirect_uri', error_description: 'Vaddi connects to Claude, ChatGPT and tools on your own computer.' }, { status: 400 })

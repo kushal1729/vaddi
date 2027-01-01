@@ -4,15 +4,19 @@ import { backend, Failed } from './backend'
 import type { Raw } from './book'
 import { addWaiting, dropWaiting, listWaiting, setWaiting } from './device-store'
 
+let sample = false
+/** While a visitor looks around the sample book, nothing may reach the server. */
+export const lockForSample = (on: boolean) => { sample = on }
+
 /** New rows, with the columns every one of them has until it is saved. */
 const blank = {
   borrowers: { phone: null, notes: null, place: null, language: null },
   photos: {},
-  loans: { number: 0, compounding: 'none', notes: null, ends_on: null, pledged: null, guarantor: null, note_until: null },
-  bank_loans: { kind: 'other', repayment: 'interest', first_due_on: null, ends_on: null, emi_months: null, emi_paise: null, notes: null },
+  loans: { number: 0, compounding: 'none', notes: null, ends_on: null, pledged: null, guarantor: null, note_until: null, deleted_at: null },
+  bank_loans: { kind: 'other', repayment: 'interest', first_due_on: null, ends_on: null, emi_months: null, emi_paise: null, notes: null, deleted_at: null },
   rate_changes: { loan_id: null, bank_loan_id: null },
   funding_links: {},
-  ledger_entries: { loan_id: null, bank_loan_id: null, note: null, is_emi: false, mode: null },
+  ledger_entries: { loan_id: null, bank_loan_id: null, note: null, is_emi: false, mode: null, corrects_id: null },
   ledger_reversals: {},
   closings: { loan_id: null, bank_loan_id: null, note: null },
   follow_ups: { promised_on: null, note: null },
@@ -61,7 +65,8 @@ export const sendWaiting = (owner: string) => navigator.locks.request('vaddi.sen
   }
 })
 
-const known: [RegExp, ConstructorParameters<typeof Say>[0]][] = [[/limit reached/, 'limitReached'], [/loan is closed/, 'loanClosed'], [/in the future|out of range|before the loan/, 'dateWrong']]
+const known: [RegExp, ConstructorParameters<typeof Say>[0]][] = [[/limit reached/, 'limitReached'], [/loan is closed/, 'loanClosed'], [/loan is deleted/, 'loanDeleted'], [/already changed/, 'entryChanged'], [/older than the start/, 'startTooLate'], [/linked to it/, 'linkedMore'],
+  [/too far/, 'dateTooFar'], [/too large/, 'enterAmount'], [/in the future|out of range|before the loan/, 'dateWrong']]
 /** Turns a refusal by the database into words the person can act on. */
 export function explain(message: string) {
   const key = known.find(([pattern]) => pattern.test(message))?.[1]
@@ -70,6 +75,7 @@ export function explain(message: string) {
 
 /** Saves new rows, in order. Without a connection they are kept on this device and sent later. */
 export async function save(owner: string, changes: Change[]): Promise<'saved' | 'waiting'> {
+  if (sample) throw new Say('sampleOnly')
   const keys: number[] = []
   try {
     for (const change of changes) keys.push(await addWaiting({ ...change, owner, at: new Date().toISOString() }))
@@ -92,6 +98,7 @@ export async function save(owner: string, changes: Change[]): Promise<'saved' | 
 
 /** For changes that need the server's answer now: edits and deletes. */
 export async function sure<T>(request: PromiseLike<{ data: T; error: { message: string } | null; status: number }>): Promise<T> {
+  if (sample) throw new Say('sampleOnly') // a request starts only when it is awaited
   const { data, error, status } = await request
   if (!error) return data
   if (status === 0) throw new Say('offline')
@@ -110,6 +117,12 @@ export function withWaiting(raw: Raw, waiting: (Change & Partial<Waiting>)[], ow
     book[part] = [...book[part]!, ...(rows as Row[]).filter((row) => !known.has(key(row))).map((row) => ({
       owner_id: owner, created_at: at, ...blank[table], ...row, content: undefined, ...(confirmed ? {} : { waiting: true }),
     }))]
+    // A corrected payment takes the old one out, as the database does when it saves it.
+    const old = new Set<unknown>(table === 'ledger_entries' ? (rows as Row[]).flatMap((row) => row.corrects_id ?? []) : [])
+    if (old.size) {
+      const gone = new Set(book.reversals!.map((row) => row.entry_id))
+      book.reversals = [...book.reversals!, ...book.entries!.filter((row) => old.has(row.payment_id) && !gone.has(row.id)).map((row) => ({ entry_id: row.id, reason: 'corrected' }))]
+    }
   }
   // Something may have been deleted on another device since. What is left without its loan or person is dropped here, and the server refuses it later.
   const ids = (part: string) => new Set(book[part]!.map((row) => row.id))

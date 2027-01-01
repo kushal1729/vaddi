@@ -1,15 +1,20 @@
 'use client'
+import { BookOpen } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { Say, useI18n, type Key } from '@/i18n'
 import { backend, rememberedOwner, rememberOwner, type Owner } from '@/lib/backend'
 import { forgetAll, forgetCopies } from '@/lib/device-store'
-import { BookProvider } from './book-provider'
-import { Front, Shell, Splash } from './shell'
+import { serverUrl, siteUrl } from '@/lib/native'
+import { stopAlertsHere } from './alert-settings'
+import { AppLock } from './app-lock'
+import { BookProvider, SampleProvider } from './book-provider'
+import { Front, SampleNotice, Shell, Splash } from './shell'
 import { text, useSubmit } from './use-submit'
 
 const problems: Record<string, Key> = {
   INVALID_EMAIL_OR_PASSWORD: 'wrongCredentials',
+  BANNED_USER: 'accountSuspended',
   INVALID_PASSWORD: 'wrongPassword',
   PASSWORD_TOO_SHORT: 'passwordShort',
   INVALID_TOKEN: 'linkExpired',
@@ -50,12 +55,23 @@ async function whoIsHere(): Promise<Owner | null | undefined> {
   return error && error.status !== 401 ? undefined : null
 }
 
+const SAMPLE = 'vaddi.sample'
+
 /** Shows the book only to a signed-in user. The database enforces access; this only picks the screen. */
 export function Gate({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const router = useRouter()
   const [owner, setOwner] = useState<Owner | null>() // undefined while checking
   const [arrival, setArrival] = useState<Arrival>()
+  const [sample, setSample] = useState(false)
+  const [start, setStart] = useState<Mode>('sign-in')
+  const visit = useCallback((on: boolean) => {
+    if (on) sessionStorage.setItem(SAMPLE, 'on') // so that a reload stays in it
+    else sessionStorage.removeItem(SAMPLE)
+    setSample(on)
+    setStart('sign-up') // whoever leaves the sample wants a book of their own
+    if (location.pathname !== '/') router.replace('/')
+  }, [router])
   const enter = useCallback((next: Owner | null) => {
     rememberOwner(next)
     setOwner((now) => (now && next && JSON.stringify(now) === JSON.stringify(next) ? now : next))
@@ -75,9 +91,11 @@ export function Gate({ children }: { children: ReactNode }) {
     const query = new URLSearchParams(location.search)
     const came = query.has('error') ? 'linkExpired' : query.has('confirmed') ? 'confirmed' : undefined
     if (came === 'confirmed') tell('confirmed')
-    if (came) history.replaceState(null, '', location.pathname)
+    const visiting = query.has('sample') || sessionStorage.getItem(SAMPLE) !== null // /?sample is a link anyone can share
+    if (came || query.has('sample')) history.replaceState(null, '', location.pathname)
     void Promise.resolve().then(() => {
       if (came) setArrival(came)
+      if (visiting) { sessionStorage.setItem(SAMPLE, 'on'); setSample(true) }
       const last = rememberedOwner()
       if (last && !came) setOwner(last) // open at once; the check still runs
       return look()
@@ -89,40 +107,62 @@ export function Gate({ children }: { children: ReactNode }) {
   if (owner === undefined) return <Splash />
   const bad = arrival === 'linkExpired' || arrival === 'sessionEnded'
   const notice = arrival && <p role="status" data-side={bad ? 'owe' : 'lent'} className="rounded-control bg-tint px-4 py-3 font-medium text-side">{t(arrival)}</p>
-  if (!owner) return <Front notice={notice}><SignIn onSignedIn={async () => { setArrival(undefined); await look(); tell('signed-in') }} /></Front>
+  if (!owner && sample) {
+    const leave = () => visit(false)
+    return <SampleProvider leave={leave}><Shell notice={<SampleNotice />}>{children}</Shell></SampleProvider>
+  }
+  if (!owner) return (
+    <Front notice={notice}>
+      <SignIn start={start} onSignedIn={async () => { setArrival(undefined); await look(); tell('signed-in') }} />
+      <div className="grid gap-2 border-t border-line pt-6">
+        <button type="button" className="button quiet" onClick={() => visit(true)}><BookOpen aria-hidden size={18} />{t('lookAround')}</button>
+        <p className="hint text-center">{t('lookAroundHint')}</p>
+      </div>
+    </Front>
+  )
   return (
     <BookProvider key={owner.id} owner={owner} onSessionEnded={look} renamed={(name) => enter({ ...owner, name })} signOut={async (why) => {
       const { error } = await backend().auth.signOut()
       if (why !== 'accountDeleted') check(error) // offline, the session would live on, so say so
       rememberOwner(null)
+      await stopAlertsHere()
       await forgetAll()
       setArrival(why)
       setOwner(null)
       tell('signed-out')
       router.replace('/') // the next person to sign in starts at their own overview
     }}>
-      <Shell notice={notice}>{children}</Shell>
+      <AppLock><Shell notice={notice}>{children}</Shell></AppLock>
     </BookProvider>
   )
+}
+
+/** A phone number stands for the email of its account. The server says which, but only for the right password. */
+async function emailOf(phone: string, password: string): Promise<string> {
+  if (phone.replace(/\D/g, '').length < 7) throw new Say('enterEmailOrPhone')
+  const answer = await fetch(serverUrl('/api/phone-sign-in'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone, password }) }).catch(() => { throw new Say('offline') })
+  if (answer.ok) return (await answer.json()).email
+  throw answer.status === 401 ? new Say('wrongCredentials') : answer.status === 429 ? new Say('tooManyTries') : new Error(`phone sign-in: ${answer.status}`)
 }
 
 type Mode = 'sign-in' | 'sign-up' | 'forgot'
 const titles = { 'sign-in': 'signIn', 'sign-up': 'createAccount', forgot: 'sendResetLink' } as const
 
-function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+function SignIn({ start, onSignedIn }: { start: Mode; onSignedIn: () => Promise<void> }) {
   const { t } = useI18n()
-  const [mode, setMode] = useState<Mode>('sign-in')
+  const [mode, setMode] = useState(start)
   const [resetSentTo, setResetSentTo] = useState('')
   const [waiting, setWaiting] = useState<{ email: string; password: string }>()
   const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const email = text(form, 'email')
+    const typed = text(form, 'email')
     const password = String(form.get('password'))
+    const email = mode === 'sign-in' && !typed.includes('@') ? await emailOf(typed, password) : typed
     const auth = backend().auth
     if (mode === 'forgot') {
-      check((await auth.requestPasswordReset({ email, redirectTo: `${location.origin}/reset-password` })).error)
+      check((await auth.requestPasswordReset({ email, redirectTo: siteUrl('/reset-password') })).error)
       setResetSentTo(email)
     } else if (mode === 'sign-up') {
-      check((await auth.signUp.email({ email, password, name: text(form, 'name'), callbackURL: `${location.origin}/?confirmed=1` })).error)
+      check((await auth.signUp.email({ email, password, name: text(form, 'name'), callbackURL: siteUrl('/?confirmed=1') })).error)
       setWaiting({ email, password })
     } else {
       const { error } = await auth.signIn.email({ email, password })
@@ -141,7 +181,9 @@ function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
             {resetSentTo ? <><p role="status">{t('resetSent', { email: resetSentTo })}</p><TestInbox /></> : (
               <>
                 {mode === 'sign-up' && <label className="field">{t('yourName')}<input name="name" required maxLength={100} autoComplete="name" /></label>}
-                <label className="field">{t('email')}<input name="email" type="email" required autoComplete="email" /></label>
+                {mode === 'sign-in'
+                  ? <label className="field">{t('emailOrPhone')}<input name="email" inputMode="email" required maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
+                  : <label className="field">{t('email')}<input name="email" type="email" required autoComplete="email" /></label>}
                 {mode !== 'forgot' && (
                   <label className="field">{t('password')}
                     <input name="password" type="password" required minLength={8} maxLength={128} autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} aria-describedby={mode === 'sign-up' ? 'password-hint' : undefined} />
@@ -176,7 +218,7 @@ function ConfirmEmail({ email, password, onSignedIn }: { email: string; password
     return () => clearInterval(timer)
   }, [])
   const resend = useSubmit(async () => {
-    check((await backend().auth.resendVerificationEmail({ email, callbackURL: `${location.origin}/?confirmed=1` })).error)
+    check((await backend().auth.resendVerificationEmail({ email, callbackURL: siteUrl('/?confirmed=1') })).error)
     setSent(true)
     setWait(60)
   })

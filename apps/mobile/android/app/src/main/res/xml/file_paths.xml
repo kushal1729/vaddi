@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Where the camera app puts a photo, and files on their way to another app. Both are emptied when the app starts. -->
+    <external-files-path name="photos" path="Pictures/" />
+    <cache-path name="shared" path="shared/" />
+</paths>

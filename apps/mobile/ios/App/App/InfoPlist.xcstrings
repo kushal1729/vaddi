@@ -1,0 +1,121 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To take a picture of a proof, a receipt or a person, when you choose to."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जब आप चाहें, तब सबूत, रसीद या किसी व्यक्ति की फ़ोटो खींचने के लिए।"
+          }
+        },
+        "te" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "మీరు కోరినప్పుడు రుజువు, రసీదు లేదా ఒక మనిషి ఫోటో తీయడానికి."
+          }
+        }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To open your book with your face instead of the PIN."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN की जगह आपके चेहरे से खाता खोलने के लिए।"
+          }
+        },
+        "te" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN బదులు మీ ముఖంతో పుస్తకం తెరవడానికి."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To write down a question that you speak, when you tap the microphone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "माइक दबाकर बोला गया आपका सवाल लिखने के लिए।"
+          }
+        },
+        "te" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "మీరు మైక్ నొక్కి అడిగిన ప్రశ్నను రాయడానికి."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To save a picture from your book on this phone, when you ask for it."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जब आप चाहें, तब आपके खाते की फ़ोटो इस फ़ोन में सेव करने के लिए।"
+          }
+        },
+        "te" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "మీరు కోరినప్పుడు మీ పుస్తకంలోని ఫోటోను ఈ ఫోన్‌లో సేవ్ చేయడానికి."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To add a picture that you choose to your book."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपकी चुनी हुई फ़ोटो आपके खाते में जोड़ने के लिए।"
+          }
+        },
+        "te" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "మీరు ఎంచుకున్న ఫోటోను మీ పుస్తకంలో చేర్చడానికి."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

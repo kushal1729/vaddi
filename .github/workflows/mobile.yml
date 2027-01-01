@@ -1,0 +1,83 @@
+name: Phone apps
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [apps/mobile/**, .github/workflows/mobile.yml]
+  pull_request:
+    paths: [apps/mobile/**, .github/workflows/mobile.yml]
+permissions:
+  contents: read
+env:
+  # None of these is a secret. Without them the apps still build, but reach no server: see docs/mobile.md.
+  SITE_URL: ${{ vars.SITE_URL || 'https://vaddi.example' }}
+  AMPLIFY_BACKEND_URL: ${{ vars.AMPLIFY_BACKEND_URL || 'https://backend.vaddi.example' }}
+  AMPLIFY_BACKEND_PUBLISHABLE_KEY: ${{ vars.AMPLIFY_BACKEND_PUBLISHABLE_KEY || 'hpk_v1.example' }}
+  OPERATOR_NAME: ${{ vars.OPERATOR_NAME }}
+  OPERATOR_ADDRESS: ${{ vars.OPERATOR_ADDRESS }}
+  SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+  CAP_TELEMETRY_DISABLED: 1
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run sync -w mobile -- android
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run check -w mobile
+      # The first is to try on a phone. The second is for Google Play, once it is signed at home: see docs/mobile.md.
+      - run: bash gradlew assembleDebug bundleRelease
+        working-directory: apps/mobile/android
+      - name: The age question is still whole, and no plugin brought a permission that the store page does not explain
+        working-directory: apps/mobile/android/app/build/outputs
+        run: |
+          unzip -p bundle/release/app-release.aab 'base/dex/*' | grep -c -a 'Lcom/google/android/play/agesignals/AgeSignalsManagerFactory;'
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump permissions apk/debug/app-debug.apk > permissions
+          cat permissions
+          ! grep -E 'CAMERA|EXACT_ALARM|LOCATION|CONTACTS|STORAGE|READ_MEDIA|READ_PHONE|AD_ID|QUERY_ALL' permissions
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          archive: false
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          archive: false
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run sync -w mobile -- ios
+      # For the simulator, which needs no signature.
+      - run: xcodebuild build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+        working-directory: apps/mobile/ios/App
+      - name: Start it once and take a picture
+        working-directory: apps/mobile/ios/App
+        run: |
+          phone=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone 1"))][0].udid')
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$phone" app.vaddi.ledger
+          sleep 20
+          xcrun simctl io "$phone" screenshot iphone.png
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apps/mobile/ios/App/iphone.png
+          archive: false

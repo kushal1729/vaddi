@@ -1,0 +1,9 @@
+/www/
+/ios/App/CapApp-SPM/symlinks/
+
+# What signs the apps never belongs in a repository.
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision

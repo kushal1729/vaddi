@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same colours as in apps/web/src/app/globals.css. -->
+<resources>
+    <color name="vault">#10152e</color>
+    <color name="surface">#ffffff</color>
+    <color name="accent">#141a35</color>
+</resources>

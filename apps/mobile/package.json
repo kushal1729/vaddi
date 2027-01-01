@@ -1,0 +1,27 @@
+{
+  "name": "mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pages": "node --env-file-if-exists=.env pages.mjs",
+    "check": "node check.mjs",
+    "sync": "npm run pages && cap sync"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "11.0.0",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/local-notifications": "9.0.1",
+    "@capacitor/share": "9.0.3",
+    "@capacitor/splash-screen": "9.0.3",
+    "@capgo/capacitor-age-range": "9.0.2",
+    "@capgo/capacitor-printer": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

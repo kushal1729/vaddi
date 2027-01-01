@@ -1,0 +1,12 @@
+{
+  "appId": "app.vaddi.ledger",
+  "appName": "Vaddi",
+  "webDir": "www",
+  "server": { "errorPath": "old.html" },
+  "android": { "minWebViewVersion": 111 },
+  "plugins": {
+    "SystemBars": { "initialViewportFitValueHint": "cover" },
+    "SplashScreen": { "launchShowDuration": 3000, "launchFadeOutDuration": 200, "backgroundColor": "#10152e" },
+    "LocalNotifications": { "smallIcon": "ic_stat_vaddi", "iconColor": "#10152e" }
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { account, cleanUp, fitsTheScreen, go, lendAndCollect, settings, sheet, signIn, withoutApp } from './helpers'
+import { account, backendUrl, cleanUp, fitsTheScreen, go, lendAndCollect, settings, sheet, signIn, withoutApp } from './helpers'
 
 test.afterAll(cleanUp)
 
@@ -55,6 +55,15 @@ test('the security rules of the site stop nothing that the app does, and what co
   expect(stopped).toEqual([])
   await page.evaluate(() => fetch('https://example.com').catch(() => {}))
   expect(stopped.length).toBeGreaterThan(0)
+})
+
+test('the phone apps may call the server and the backend, and no other site may', async ({ request }) => {
+  for (const origin of ['https://localhost', 'capacitor://localhost', 'https://example.com']) {
+    for (const address of ['/api/phone-sign-in', `${backendUrl}/auth/sign-in/email`, `${backendUrl}/rest/loans`]) {
+      const answer = await request.fetch(address, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' } })
+      expect(answer.headers()['access-control-allow-origin'], `${address} from ${origin}`).toBe(origin === 'https://example.com' ? undefined : origin)
+    }
+  }
 })
 
 const enter = async (page: Page, pin: string) => {

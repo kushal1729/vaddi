@@ -16,12 +16,12 @@ The sizes are from [Google](https://support.google.com/googleplay/android-develo
 
 1. **Overview:** profit this month, what to collect and what to pay
 2. **Collections:** who is late, with the reason
-3. **One loan:** its passbook and a proof
-4. **A person:** photo and repayment score
+3. **One loan:** its passbook
+4. **A person:** their repayment score
 5. **Projections:** in how many months you break even
 6. **Reminder:** a polite message in Telugu
 7. **Statement:** ready to print
-8. **App lock:** PIN and fingerprint
+8. **App lock:** the PIN
 
 Make a set in each language. `npm run shots` in `apps/web` takes them all from the local site, in the right sizes.
 

@@ -16,18 +16,18 @@ For the people you record in your book, you decide what to write down and why. W
 - Your book: loans, payments, bank loans, photos and PDFs you add as proof, the reminders and visits you log, and your business details. We need these to give you what you use the app for, under our agreement with you.
 - People in your book: their name, phone number, place, language, photo, your notes, and how they repaid. You choose what to add.
 - Questions to the assistant: what you asked and what it answered, so that you can read it again. Only if you allow the assistant.
-- Alerts: an address for your browser or phone, so that it can show them. Only if you turn them on.
+- Alerts from the website: an address for your browser, so that it can show them. Only if you turn them on. The phone app needs none, because the phone works out its alerts by itself.
 - How the app is used: the days you open it, on the website or a phone app, its version and your language, how often you ask the assistant, and how many loans, entries and files you keep. It shows us how many people use the app and what must keep working for them. That is our legitimate interest, and you can object to it.
 - What you agreed to, and when: the law expects us to be able to show this.
 - Messages you send us: kept so that we can answer them.
 - Technical records: the time, internet address and kind of browser of each request, to find faults and stop attacks. This protects you as well as us.
 
 We do not use cookies or anything else to follow you around, here or elsewhere. There are no ads and no trackers from other companies, and we sell nothing about you or anyone in your book.`],
-      ['device', 'What stays on your device', 'Your phone or computer keeps a copy of your book, so that it opens without a connection, along with any entries that have not been sent yet. Signing out removes both. Your language, theme and text size are also kept there.'],
+      ['device', 'What stays on your device', 'Your phone or computer keeps a copy of your book, so that it opens without a connection, along with any entries that have not been sent yet. If you set a PIN, a scrambled form of it is kept there, never the PIN itself. If you turn on alerts in the phone app, the phone keeps the ones for the coming weeks: amounts, but no names. Signing out removes all of this. Your language, theme and text size are also kept there.'],
       ['where', 'Where it is kept, and who else handles it', `- The people who run {appName}: they see your name, email address, phone number, how the app is used, and the messages you send them. The app does not show them what is in your book. They open the database itself only to mend a fault, to help you when you ask, or when the law makes them.
 - Amazon Web Services: stores everything and sends the sign-in emails. Your data is kept in Mumbai, India.
 - AI companies: only if you allow the assistant. The next part says more.
-- Google, Apple, Mozilla or Microsoft: deliver alerts to your browser or phone, if you turn them on. An alert is encrypted on the way and names nobody.
+- Google, Apple, Mozilla or Microsoft: deliver the website’s alerts to your browser, if you turn them on. An alert is encrypted on the way and names nobody.
 - The messaging app you choose: when you send a reminder or a receipt, we open it with the words filled in. You press send, and that app’s own rules apply.
 
 Amazon Web Services and the AI company we use work for us, under contracts that limit what they may do with your data. We give data to authorities only when the law makes us.
@@ -65,7 +65,7 @@ You can also write to {email}. Tell us who lent you the money. We pass your requ
 
 We never contact you ourselves, never show your details to other lenders, and never sell them.`],
       ['safe', 'How it is protected', 'Everything is encrypted on its way. The database lets each account read only its own book. AI keys are stored encrypted. You can lock the app on your phone. No system is perfectly safe: if something goes wrong with your data, we tell you and the authorities as the law requires.'],
-      ['adults', 'Adults only', '{appName} is for people aged 18 or over. We do not knowingly keep an account for anyone younger.'],
+      ['adults', 'Adults only', '{appName} is for people aged 18 or over. We do not knowingly keep an account for anyone younger. In some places the law makes the phone app ask the App Store or Google Play whether you are an adult. The answer is used only to let you in. It is not kept, and it never reaches us.'],
       ['california', 'If you live in California', 'We collect the kinds of data listed above, for the reasons given there: contact details, financial records, photos, voice recordings, how the app is used, and technical records. We do not sell them or share them for advertising. You can ask to know, correct or delete them as described above, someone else may ask for you with your written permission, and we never treat you differently for asking.'],
       ['changes', 'Changes to this page', 'When something changes that matters to you, the app tells you and asks you to agree again before you go on. The date at the top says when that last happened.'],
     ],

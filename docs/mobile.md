@@ -115,6 +115,7 @@ No computer can show these. Go through them on Android and on an iPhone, before 
 - [ ] Turn on alerts, then set the phone's date to a morning on which something is due. The alert comes some minutes after 9, shows no name and opens the right list
 - [ ] The app lock with a PIN, then with a fingerprint or face. It closes when you leave the app
 - [ ] Android: the back button closes a sheet, then goes back, then leaves the app. iPhone: swipe back from the edge
+- [ ] iPhone: after a backup, the phone's settings (iCloud > iCloud Backup > this iPhone) show next to nothing for Vaddi
 - [ ] Delete the account
 
 ## The question about age

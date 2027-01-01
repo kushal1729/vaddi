@@ -45,7 +45,7 @@ jobs:
           unzip -p bundle/release/app-release.aab 'base/dex/*' | grep -c -a 'Lcom/google/android/play/agesignals/AgeSignalsManagerFactory;'
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump permissions apk/debug/app-debug.apk > permissions
           cat permissions
-          ! grep -E 'CAMERA|EXACT_ALARM|LOCATION|CONTACTS|STORAGE|READ_MEDIA|READ_PHONE|AD_ID|QUERY_ALL' permissions
+          ! grep -E 'CAMERA|EXACT_ALARM|LOCATION|CONTACTS|SMS|CALL_LOG|STORAGE|READ_MEDIA|READ_PHONE|AD_ID|QUERY_ALL' permissions
       - uses: actions/upload-artifact@v7
         with:
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk

@@ -54,12 +54,13 @@ Not collected: location, credit score, purchase history, messages, calendar, web
 | Permission | Why |
 |---|---|
 | Internet | To save the book |
-| Camera | To photograph a proof or a person, when the user taps |
-| Microphone | To speak a question, when the user taps |
-| Notifications | Reminders, asked for only when the user turns them on |
+| Notifications | Alerts, asked for only when the user turns them on |
+| Run at start-up | To plan those alerts again after the phone was switched off |
+| Keep awake | To show an alert while the phone sleeps |
+| Microphone, and audio settings | To speak a question, when the user taps |
 | Biometrics | To unlock the app |
 
-There must be no contacts, SMS, call log, media library, location or exact alarm permission. Check the finished file with `aapt2 dump permissions`.
+There must be no camera, contacts, SMS, call log, media library, location or exact alarm permission. Photos are taken by the phone's own camera app, which needs none from us. GitHub checks this in every build, and lists the permissions it found.
 
 ## AI content
 

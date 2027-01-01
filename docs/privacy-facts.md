@@ -44,8 +44,12 @@ Limits per account stop one person from filling the database: 250 MB of proofs, 
 | Entries that have not been sent yet | IndexedDB `vaddi`, store `waiting` | Once sent, or on signing out |
 | Who is signed in, language, theme, text size, alerts already seen | `localStorage` | On signing out (who); by clearing the browser (the rest) |
 | Sign-in token | `localStorage`, written by Amplify | On signing out |
+| If a PIN is set: a slow hash of it, never the PIN itself, and the wrong tries in a row | `localStorage` | On signing out, or when the PIN is turned off |
+| Phone app, with alerts on: what it will say on the next 60 mornings. Counts and amounts, no names | The phone's own list of notifications | On signing out, or when alerts are turned off |
+| Phone app: that the store was asked about the person's age for this version. Never the answer | `localStorage` | With the app |
+| Phone app: files made for sharing, such as a statement, and pictures the camera app left behind | The app's own cache | The next time the app starts |
 
-The device copy is not encrypted by the app. No cookies are used for tracking, and there are no ads, analytics or scripts from other companies. The app itself counts the days it is opened (`active_days`), and keeps nothing on the device for that.
+The device copy is not encrypted by the app. Neither phone app puts it in a backup. No cookies are used for tracking, and there are no ads, analytics or scripts from other companies. The app itself counts the days it is opened (`active_days`), and keeps nothing on the device for that.
 
 ## What goes to other companies
 
@@ -54,7 +58,8 @@ The device copy is not encrypted by the app. No cookies are used for tracking, a
 | AWS | Everything above | Always: it runs the app |
 | Groq, or the company whose key the person added (Anthropic, OpenAI, Google, Groq) | The question, and the amounts, dates and loan numbers needed to answer it. Names of people, banks and places are replaced with codes first; one that is spelled in an unusual way goes as typed. A voice recording goes as it was spoken | Only after the person allows it, and only when they ask something |
 | Claude, ChatGPT or another app the person connects | Names, amounts and dates. No phone numbers, places, notes, pledges, pictures or proofs (`shared_book`) | Only after the person allows that app, for 30 days at most |
-| Google, Apple, Mozilla or Microsoft push services | An encrypted alert with counts and totals, without names | Only if alerts are turned on |
+| Google, Apple, Mozilla or Microsoft push services | An encrypted alert with counts and totals, without names | Only if alerts are turned on, on the website. The phone apps make their own and send nothing |
+| Google Play or the App Store | The question whether the person is an adult, without any data of ours. The answer stays on the phone and is not kept | Where a law asks for it, once for each version |
 | WhatsApp, SMS or a sharing app | The words of a reminder or a receipt | Only when the person presses send there |
 
 ## Logs

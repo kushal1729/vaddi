@@ -68,16 +68,31 @@ jobs:
       # For the simulator, which needs no signature.
       - run: xcodebuild build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
         working-directory: apps/mobile/ios/App
-      - name: Start it once and take a picture
+      - name: It starts and shows its first page
         working-directory: apps/mobile/ios/App
         run: |
+          cat > "$RUNNER_TEMP/read.swift" <<'E'
+          import AppKit
+          import Vision
+          let picture = NSImage(contentsOfFile: "iphone.png")!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+          let reader = VNRecognizeTextRequest()
+          try VNImageRequestHandler(cgImage: picture).perform([reader])
+          for line in reader.results ?? [] { print(line.topCandidates(1)[0].string) }
+          E
           phone=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone 1"))][0].udid')
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$phone" app.vaddi.ledger
-          sleep 20
-          xcrun simctl io "$phone" screenshot iphone.png
+          for _ in 1 2 3 4 5 6; do
+            sleep 10
+            xcrun simctl io "$phone" screenshot iphone.png
+            swift "$RUNNER_TEMP/read.swift" > words
+            grep -q 'sample book' words && break
+          done
+          echo "::notice title=The iPhone shows::$(paste -s -d '|' words)"
+          grep 'sample book' words
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           path: apps/mobile/ios/App/iphone.png
           archive: false
